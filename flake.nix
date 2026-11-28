@@ -94,6 +94,7 @@
     #
     #   #python / #react / #hugo / #astro — purpose-built per stack (Nix image + smoke test)
     #   #dev                      — kitchen-sink devShell only (no image)
+    #   #llm                      — GPU fine-tuning devShell only (no image): python + uv, CUDA + Triton wired
     templates.python = {
       path = ./templates/python;
       description = "Python — FastAPI service or plain script (Nix devShell + image)";
@@ -113,6 +114,10 @@
     templates.dev = {
       path = ./templates/dev;
       description = "Project devShell — node / python / hugo / tailwind (direnv + nix flake)";
+    };
+    templates.llm = {
+      path = ./templates/llm;
+      description = "LLM / GPU fine-tuning devShell — python + uv, CUDA and Triton wired (no image)";
     };
     # Bare `nix flake init -t ~/.omni-nix` still gives the kitchen-sink dev shell.
     templates.default = self.templates.dev;

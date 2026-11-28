@@ -26,6 +26,7 @@ Ready scaffolds live in the flake as **per-stack templates**:
 | `#python` | python devShell **+ Nix-built image + justfile** |
 | `#react`  | vite devShell + nginx image + justfile |
 | `#hugo`   | hugo devShell + nginx image + justfile |
+| `#llm`    | GPU fine-tuning devShell + justfile (python + uv, CUDA and Triton wired) |
 | `#dev`    | kitchen-sink devShell only (node/python/hugo/tailwind) — the default |
 
 `#python`/`#react`/`#hugo` go beyond a devShell: they build a **reproducible OCI
@@ -33,8 +34,9 @@ image with Nix** (no Dockerfile) and smoke-test it locally in docker (`just test
 
 ```bash
 mkdir my-app && cd my-app && git init
-nix flake init -t ~/.omni-nix#python    # or #react / #hugo / #dev
+nix flake init -t ~/.omni-nix#python    # or #react / #hugo / #dev / #llm
 git add flake.nix .envrc justfile app   # #python/#react. #hugo → use `site/` (no app/); #dev → just flake.nix .envrc
+                                        # #llm → flake.nix flake.lock .envrc pyproject.toml uv.lock .python-version justfile scripts
 direnv allow
 
 # build + docker smoke test (load, run, curl /):
@@ -48,7 +50,7 @@ Prerequisites, all wired by this repo: docker (starts at boot —
 
 - `omni-apply` has been run (installs `direnv` + `nix-direnv`, bash hook).
 - You've **logged out and back in** once (so the bash hook is active).
-- Templates available: `nix flake init -t ~/.omni-nix#python` (or `#react` / `#hugo` / `#dev`).
+- Templates available: `nix flake init -t ~/.omni-nix#python` (or `#react` / `#hugo` / `#dev` / `#llm`).
 
 ## The two golden rules (breaking these = silent failure)
 
@@ -243,6 +245,27 @@ git submodule add https://github.com/adityatelange/hugo-PaperMod themes/PaperMod
 echo 'theme = "PaperMod"' >> hugo.toml
 hugo server -D
 ```
+
+## 🧠 LLM / GPU projects (`#llm`)
+
+```bash
+# 1. devShell + pinned Python stack (no image; needs an NVIDIA GPU and driver):
+nix flake init -t ~/.omni-nix#llm
+
+# 2. activate (the flake must be tracked):
+git add flake.nix flake.lock .envrc pyproject.toml uv.lock .python-version justfile scripts && direnv allow
+
+# 3. venv from uv.lock (uv-managed Python 3.12), then prove it sees the GPU:
+uv sync
+just gpu-check       # six PASS lines: torch import, driver library, device, bf16 matmul, Triton, torch.compile
+```
+
+> The CUDA wheels are plain binaries, so `flake.nix` exports what a NixOS
+> terminal lacks: `LD_LIBRARY_PATH` (the driver's `libcuda.so.1`, `libstdc++`),
+> `TRITON_LIBCUDA_PATH` (Triton looks for the driver with `/sbin/ldconfig`, which
+> NixOS lacks) and `UV_HTTP_TIMEOUT` (the wheels are large). Deps come from
+> `uv` — never pip, never nixpkgs (its `torch` is CPU-only by default).
+> Details: `templates/llm/README.md`.
 
 ---
 

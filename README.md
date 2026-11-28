@@ -48,6 +48,7 @@ Deep-dive guides (this README is the overview):
 │   ├── python/              #   python service: devShell + Nix image + justfile
 │   ├── hugo/                #   hugo static site → nginx image + justfile
 │   ├── react/               #   react (vite) build → nginx image + justfile
+│   ├── llm/                 #   LLM / GPU devShell only (no image): python + uv, CUDA and Triton wired
 │   └── dev/                 #   kitchen-sink devShell only (no image) — the default
 │
 └── modules/                 # system + home modules (audio, bluetooth, nvidiagpu-compute, …)
@@ -132,11 +133,11 @@ Language toolchains are **not installed globally** — that's what broke things 
 
 ### Create a NEW project
 
-Pick the template that matches the stack — `#python`/`#react`/`#hugo` each ship a devShell **plus** a Nix-built container image and a `justfile` for build + docker smoke test (`#dev` is a kitchen-sink devShell only):
+Pick the template that matches the stack — `#python`/`#react`/`#hugo` each ship a devShell **plus** a Nix-built container image and a `justfile` for build + docker smoke test (`#dev` is a kitchen-sink devShell only; `#llm` is a GPU fine-tuning devShell only):
 
 ```bash
 mkdir my-app && cd my-app && git init
-nix flake init -t ~/.omni-nix#python    # or #react / #hugo / #dev
+nix flake init -t ~/.omni-nix#python    # or #react / #hugo / #dev / #llm
 git add flake.nix .envrc justfile app   # flakes read the git index
 direnv allow                            # one-time: trust the devShell
 ```

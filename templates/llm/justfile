@@ -1,0 +1,16 @@
+# =========================================================================
+# llm — GPU fine-tuning recipes (deps via uv, GPU wired by flake.nix)
+# =========================================================================
+# devShell only: no image, no docker smoke test. Everything runs from the
+# project venv, built from pyproject.toml + uv.lock (never `pip install`).
+# The first `uv sync` downloads the wheels; later projects reuse the uv cache.
+# =========================================================================
+set shell := ["bash", "-c"]
+
+# Build .venv from pyproject.toml + uv.lock (Python 3.12, see .python-version).
+sync:
+    uv sync
+
+# Smoke-test the GPU from the venv: six checks, one PASS/FAIL line each.
+gpu-check:
+    uv run python scripts/gpu_check.py

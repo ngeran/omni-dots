@@ -1,0 +1,29 @@
+# Single source of truth for Python deps. uv builds .venv from this + uv.lock
+# (`uv sync`); nixpkgs is not involved because its torch is CPU-only by default.
+#
+# Change deps here, then refresh the lock and re-run the smoke test:
+#     uv lock            # (inside the devShell)
+#     just gpu-check
+#
+# The pins are the stack that was validated on the GPU this template was built
+# on. Bump one and expect to re-validate the rest.
+[project]
+name = "llm-project"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"   # the interpreter pinned by .python-version
+dependencies = [
+    "torch==2.14.1+cu130",         # CUDA 13.0 build, ships Blackwell (sm_120) kernels
+    "torchvision",
+    "unsloth==2026.11.8",
+]
+
+# PyTorch's own index, for torch/torchvision ONLY (explicit = true). A blanket
+# --extra-index-url makes uv prefer that index's stale copies of unrelated packages.
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }
