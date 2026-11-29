@@ -3,28 +3,16 @@
 
   inputs = {
     nixpkgs.url = "nixpkgs/nixos-26.11";
-    # --- UNSTABLE ---
-    nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
-    # nixpkgs-unstable above is deliberately left on its own (older, vetted)
-    # lock: its consumers (matugen/opencode/davinci/hyprland — the compositor
-    # + its portal ride the same lock, see hosts/desktop/default.nix) must
-    # not drift when another input moves — the Nov-5 unstable broke davinci's
-    # zip hash (Blackmagic CDN rotation; see modules/apps/video-editing.nix).
-    #
-    # GPU driver: no pin any more. 26.05 was frozen at 595.71.05, so until
-    # 2026-11-29 a `nixpkgs-nvidia` rev pin fed the driver (620.73.04 since
-    # 2026-11-23). 26.11 ships 620.73.04 as its production driver, so the
-    # driver comes straight from the channel — history in
-    # modules/nvidiagpu-compute.nix.
-    # --- DAVINCI RESOLVE SOURCE PIN (2026-11-08) ---
-    # Sole source of davinci-resolve in modules/apps/video-editing.nix.
-    # The shared nixpkgs-unstable lock above (matugen/opencode/davinci/hyprland) is
-    # older than the Resolve 21.1.1 bump and must not drift just for one app;
-    # this exact rev IS the "davinci-resolve: 21.1 -> 21.1.1" commit, and it
-    # carries upstream's re-pinned source hash — which is why the local
-    # hash-fix overlay was deleted from video-editing.nix. Pinned to an exact
-    # rev — NOT a moving branch — so bumping it moves ONLY Resolve.
-    nixpkgs-davinci.url = "github:NixOS/nixpkgs/134e02770b7d23bcb1a7dcd763580e5d75a8b4e9";
+    # ONE nixpkgs, on purpose (2026-11-29): the channel now ships everything the
+    # old extra pins bought us — Hyprland 0.57.2 + its version-coupled portal
+    # 1.5.0, opencode 2.3.0, matugen 4.2.0 and davinci-resolve 21.1.2 — so those
+    # apps follow the system lock and cannot drift away from it.
+    # History: `nixpkgs-unstable` fed matugen/opencode/davinci/hyprland until
+    # 26.11 caught up; a `nixpkgs-davinci` exact rev pinned Resolve 21.1.1
+    # while the channel was older (Blackmagic rotated the 21.1 zip — see
+    # modules/apps/video-editing.nix); a `nixpkgs-nvidia` rev fed the GPU
+    # driver until 26.11 shipped 620.73.04 itself (see
+    # modules/nvidiagpu-compute.nix).
     # --- HARDWARE ---
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
 

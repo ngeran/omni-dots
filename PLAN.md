@@ -263,7 +263,8 @@ Facts verified on 2026-11-29 on this machine:
   user.
 - Qt apps move from the legacy qtstyleplugins plugin to Qt's built-in GTK3 plugin (Home
   Manager change of 2026-06); `"gtk2"` restores the old look.
-- `services.pipewire.jack.enable` is deprecated; left on until a removal is announced.
+- `services.pipewire.jack.enable` was deprecated; replaced on 2026-11-29 by the `pw-jack`
+  wrapper (see Housekeeping below).
 - `home/artcraft/versions.json` is rewritten every 30 min by `artcraft-check.timer`; its unstaged
   change is not part of this upgrade.
 
@@ -273,3 +274,28 @@ Facts verified on 2026-11-29 on this machine:
 2. Rollback: previous entry in the boot menu, or `sudo nixos-rebuild switch --rollback`.
 3. When `release-26.11` exists for home-manager and stylix: point both URLs at it and run
    `nix flake lock`.
+
+## Housekeeping after the upgrade (2026-11-29, second pass)
+
+Scope: delete the pins 26.11 made redundant, remove the last deprecated option, move the
+templates to 26.11. No kernel, driver or state-version change — a switch is enough.
+
+- `flake.nix`: the `nixpkgs-unstable` and `nixpkgs-davinci` inputs are gone. The channel
+  ships Hyprland 0.57.2 + xdg-desktop-portal-hyprland 1.5.0, opencode 2.3.0 and matugen
+  4.2.0 — identical to the lock they replaced — and davinci-resolve 21.1.2, one release
+  newer than the 21.1.1 pin. `flake.lock` relocked; neither node remains.
+- `hosts/desktop/default.nix`, `modules/apps/opencode.nix`, `modules/matugen.nix`,
+  `modules/apps/video-editing.nix`: the `pkgs-unstable` imports and the davinci pin are
+  gone; all four use the channel package.
+- `modules/audio.nix`: `services.pipewire.jack.enable` (deprecated — it put the libjack shim
+  on the global `LD_LIBRARY_PATH`) is replaced by `pkgs.pipewire.jack` in systemPackages;
+  JACK clients run as `pw-jack <app>`.
+- `templates/*/flake.nix` + their locks: nixos-26.05 → nixos-26.11, relocked.
+- `CLAUDE.md`: the one-nixpkgs rule is documented.
+- Check: `nix flake check` exits 0; the toplevel builds; the log has no `evaluation warning:`
+  line; davinci evaluates to 21.1.2; `sw/bin/pw-jack` exists and `/etc/set-environment` has
+  no jack path.
+- [x] holds — 2026-11-29: check exit 0; built
+  `/nix/store/akm6dlszh8d3mshgz1sszz6fijfaxk85-nixos-system-nixos-btw-26.11.20261129.113c616`;
+  0 evaluation warnings; diff-closures shows davinci-resolve 21.1.1 → 21.1.2 and libjack2
+  leaving the closure, no other version moves.

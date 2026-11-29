@@ -1,17 +1,4 @@
-{ inputs, config, lib, pkgs, ... }:
-
-let
-  # Hyprland 0.57.2 lives in the shared nixpkgs-unstable lock (26.11 ships
-  # 0.57.2 too — kept on the unstable lock at the 2026-11-29 upgrade so the
-  # compositor + portal do not move with the channel). Same import pattern as
-  # modules/matugen.nix — binary-cached on
-  # cache.nixos.org, no local C++ build. Used ONLY for the compositor and
-  # its version-coupled portal (see programs.hyprland below).
-  pkgs-unstable = import inputs.nixpkgs-unstable {
-    system = pkgs.stdenv.hostPlatform.system;
-    config.allowUnfree = true;
-  };
-in
+{ inputs, lib, pkgs, ... }:
 
 {
   imports = [
@@ -167,19 +154,19 @@ in
   programs.hyprland = {
     enable = true;
     xwayland.enable = true;
-    # 0.57.2 from the locked nixpkgs-unstable (26.11 ships 0.57.2 too — kept
-    # on the unstable lock at the 2026-11-29 upgrade so compositor + portal
-    # do not move with the channel). Why bump:
-    # 0.57.x's start-hyprland wrapper now HANDLES signal-terminated children
+    # 0.57.2, straight from the channel (2026-11-29: the unstable lock that
+    # used to carry it was dropped — 26.11 ships the same 0.57.2, so the
+    # compositor no longer needs a second nixpkgs). Why 0.57.x:
+    # its start-hyprland wrapper now HANDLES signal-terminated children
     # instead of leaving a dead VT — exactly the 2026-11-23 black-screen mode
     # (Hyprland SIGABRT after Xid 175, greeter never came back) — and init no
     # longer grabs realtime scheduling (crashes under RT-scheduling load,
     # fixed in 0.57.2).
     # portalPackage moves WITH the compositor: xdg-desktop-portal-hyprland is
     # version-coupled to it (screencast sharing breaks on mismatch), so both
-    # come from the same unstable set.
-    package = pkgs-unstable.hyprland;
-    portalPackage = pkgs-unstable.xdg-desktop-portal-hyprland;
+    # come from the same package set — here, the system channel.
+    package = pkgs.hyprland;
+    portalPackage = pkgs.xdg-desktop-portal-hyprland;
   };
 
   # Modern way to handle Portals

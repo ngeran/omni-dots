@@ -18,7 +18,7 @@
 {
   description = "Hugo static site — Nix devShell + nginx image";
 
-  inputs.nixpkgs.url = "nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "nixpkgs/nixos-26.11";
 
   outputs = { self, nixpkgs }:
     let

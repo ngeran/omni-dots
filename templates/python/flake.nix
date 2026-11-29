@@ -21,7 +21,7 @@
   description = "Python — FastAPI service or plain script (uv2nix devShell + Nix image)";
 
   inputs = {
-    nixpkgs.url = "nixpkgs/nixos-26.05";   # flake.lock freezes the exact rev
+    nixpkgs.url = "nixpkgs/nixos-26.11";   # flake.lock freezes the exact rev
 
     # uv2nix: build a Python venv from uv.lock — the single source of truth for
     # both the dev shell and the image. pyproject-build-systems supplies the

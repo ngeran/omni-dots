@@ -18,27 +18,17 @@
 # matugen (or preset/custom/manual) theme is active, Quickshell's clobber-guard
 # (ThemeService.qml loadStylixSeed) skips the Stylix seed on later boots.
 #
-# Why from UNSTABLE (2026-09-12, was github:InioX/matugen): the channel's
-# matugen is still 4.0.0 with the broken `image` subcommand, but
-# nixpkgs-unstable ships 4.2.0 where it works — binary-cached on
-# cache.nixos.org, so no local Rust build. Same package the upstream flake
-# was fetching, minus a whole flake input and its crate-vendoring. If
-# unstable's version ever regresses, the old input was
-# `github:InioX/matugen` (pattern: modules/apps/video-editing.nix).
+# From the channel since 2026-11-29: 26.11 ships matugen 4.2.0 with the
+# working `image` subcommand, so the nixpkgs-unstable override that supplied
+# it is gone (and, before that, the github:InioX/matugen flake input).
+# History: the 26.05 channel still had 4.0.0, whose `image` subcommand was
+# broken; unstable's 4.2.0 was binary-cached on cache.nixos.org, so no local
+# Rust build either way.
 # =========================================================================
-{ inputs, pkgs, ... }:
-
-let
-  # Same unstable-package pattern as modules/apps/video-editing.nix.
-  # NOTE: stdenv.hostPlatform.system, not the deprecated pkgs.system.
-  pkgs-unstable = import inputs.nixpkgs-unstable {
-    system = pkgs.stdenv.hostPlatform.system;
-    config.allowUnfree = true;
-  };
-in
+{ pkgs, ... }:
 
 {
   environment.systemPackages = [
-    pkgs-unstable.matugen
+    pkgs.matugen
   ];
 }

@@ -23,7 +23,7 @@
 {
   description = "LLM / GPU fine-tuning devShell (python + uv, CUDA and Triton wired)";
 
-  inputs.nixpkgs.url = "nixpkgs/nixos-26.05";   # pin a channel; flake.lock freezes the exact rev
+  inputs.nixpkgs.url = "nixpkgs/nixos-26.11";   # pin a channel; flake.lock freezes the exact rev
 
   outputs = { self, nixpkgs }:
     let

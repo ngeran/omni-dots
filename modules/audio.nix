@@ -1,8 +1,17 @@
-{ ... }:
+{ pkgs, ... }:
 
 {
   security.rtkit.enable = true;
   services.pulseaudio.enable = false;
+
+  # JACK clients: run them as `pw-jack <app>` against PipeWire's JACK server.
+  # The old `services.pipewire.jack.enable` (removed 2026-11-29) instead put
+  # PipeWire's libjack shim on the GLOBAL LD_LIBRARY_PATH of every process —
+  # deprecated upstream for exactly that impurity. Nothing installed needs
+  # JACK by default: Resolve's audio dependency is the ALC1220 pro-audio ALSA
+  # profile documented below, not JACK. `pkgs.pipewire.jack` is the same
+  # output the module used to install, so `pw-jack` is on PATH.
+  environment.systemPackages = [ pkgs.pipewire.jack ];
 
   # DaVinci Resolve dependency (discovered 2026-11-08): Resolve's Fairlight
   # audio engine loops forever re-enumerating devices during "New Project"
@@ -18,8 +27,7 @@
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-    jack.enable = true;
-    
+
     wireplumber.extraConfig.bluetoothEnhancements = {
       "monitor.bluez.properties" = {
         "bluez5.enable-sbc-xq" = true;

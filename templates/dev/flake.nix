@@ -16,7 +16,7 @@
 {
   description = "Project development shell (node / python / hugo / tailwind)";
 
-  inputs.nixpkgs.url = "nixpkgs/nixos-26.05";   # pin a channel; flake.lock freezes the exact rev
+  inputs.nixpkgs.url = "nixpkgs/nixos-26.11";   # pin a channel; flake.lock freezes the exact rev
 
   outputs = { self, nixpkgs }:
     let

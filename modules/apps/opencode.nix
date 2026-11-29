@@ -13,7 +13,7 @@
 #
 # Global plugins: TokenEconomizer (microsoft/TokenEconomizer) is loaded from a
 # clone under ~/github/ai-plugins, not vendored here — see the link at the end.
-{ inputs, config, pkgs, lib, ... }:
+{ config, pkgs, lib, ... }:
 
 let
   isSupported = pkgs.stdenv.hostPlatform.system == "x86_64-linux";
@@ -27,17 +27,14 @@ let
   # ::1 first, which would refuse the connection.
   ollamaBase = "http://127.0.0.1:11434/v1";
 
-  # opencode from UNSTABLE (2026-11-04, same pattern as modules/matugen.nix):
-  # the z.ai coding-plan gateway REJECTS requests with "OpenCode 1.18.0 or
-  # newer is required to use the free tier" — a client-version gate on the
-  # endpoint (auth itself passes; see ~/.local/share/opencode/log). The
-  # release-26.05 pin ships 1.15.10, which silently fails every Z.ai call
-  # (turns look hung — the error only lands in the log, not the UI). Unstable
-  # ships 1.18.29, binary-cached on cache.nixos.org.
-  pkgs-unstable = import inputs.nixpkgs-unstable {
-    system = pkgs.stdenv.hostPlatform.system;
-    config.allowUnfree = true;
-  };
+  # opencode comes straight from the channel since 2026-11-29 (26.11 ships
+  # 2.3.0, so the old nixpkgs-unstable override was dropped). The z.ai
+  # coding-plan gateway gates on client version — "OpenCode 1.18.0 or newer is
+  # required to use the free tier" (auth itself passes; see
+  # ~/.local/share/opencode/log) — and 2.3.0 is well past it. History: the
+  # release-26.05 pin shipped 1.15.10, which silently failed every Z.ai call
+  # (turns look hung — the error only lands in the log, not the UI), so
+  # 1.18.29 was taken from the unstable lock until the channel caught up.
 in
 {
   config = lib.mkIf isSupported {
@@ -45,7 +42,7 @@ in
     #    plus node — the MCP servers below are npm-distributed and launch
     #    through npx by absolute store path (no PATH dependence).
     home.packages = [
-      pkgs-unstable.opencode
+      pkgs.opencode
       pkgs.nodejs
     ];
 

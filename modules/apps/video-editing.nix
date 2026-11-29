@@ -1,30 +1,22 @@
 # =========================================================================
 # Creative apps — DaVinci Resolve + Blender  (home / user layer)
 # =========================================================================
-{ pkgs, inputs, ... }:
+{ pkgs, ... }:
 
 let
   # ---------------------------------------------------------------------
-  # Resolve comes from a DEDICATED exact-rev pin (nixpkgs-davinci in
-  # flake.nix), NOT from the shared nixpkgs-unstable lock — bumping that
-  # one would drag matugen/opencode along. The pinned rev is upstream's
-  # "davinci-resolve: 21.1 -> 21.1.1" commit, which already carries the
-  # re-pinned source hash (Blackmagic rotated the 21.1 zip on S3 and
-  # upstream re-hashed it on 2026-09-11) — so the old local `davinci-hash-fix`
-  # overlay that worked around the stale hash is GONE. Do not resurrect it:
-  # it would override the 21.1.1 zip's hash with the old 21.1 one and break
-  # the build.
+  # Resolve comes straight from the channel since 2026-11-29 (21.1.2, one
+  # release newer than the 21.1.1 the old `nixpkgs-davinci` exact-rev pin
+  # carried — that input is gone).
   #
-  # To bump Resolve: find the rev of upstream's next version-bump commit at
-  #   https://github.com/NixOS/nixpkgs/commits/nixos-unstable/pkgs/by-name/da/davinci-resolve/package.nix
-  # and move the nixpkgs-davinci pin in flake.nix to it.
+  # History, so the trap is not re-opened: Blackmagic rotated the 21.1 zip
+  # on S3 and upstream re-hashed it on 2026-09-11; the old local
+  # `davinci-hash-fix` overlay is GONE and must NOT be resurrected — it
+  # would override the current zip's hash and break the build. The pin
+  # existed only because the then-current nixpkgs was older than the
+  # re-hash; the channel is now ahead of it.
   # ---------------------------------------------------------------------
-  pkgs-davinci = import inputs.nixpkgs-davinci {
-    system = pkgs.stdenv.hostPlatform.system;
-    config.allowUnfree = true; # davinci-resolve is unfree (binary distribution)
-  };
-
-  davinci-pkg = pkgs-davinci.davinci-resolve;
+  davinci-pkg = pkgs.davinci-resolve;
 
   # Re-wrap the FHS package: Resolve's bundled Qt misbehaves under Hyprland's
   # mixed-DPI setup, so force xcb (not wayland) and a fixed 1.5 scale factor.
