@@ -1,6 +1,6 @@
 # PLAN — Add mddog and glow, two Markdown viewers (`nixos-btw`)
 
-Status: **in progress (2026-11-29)** — steps below; no `switch` by this session.
+Status: **built and verified (2026-11-29)** — steps 1–10 hold; the config is committed and pushed (`d0851b1`); step 11 waits for the user's `omni-apply`. No `switch` by this session.
 Date: 2026-11-29
 Session scope: add `mddog` (upstream flake, tag-pinned, with the procps test override) and
 `glow` (channel) to the home packages and prove the system builds. **No `switch`** — the user
@@ -13,18 +13,22 @@ system moving.
 
 ## Acceptance criteria
 
-- [ ] `mddog` is a flake input pinned to a release tag and follows the system nixpkgs;
+- [x] `mddog` is a flake input pinned to a release tag and follows the system nixpkgs;
       `flake.lock` gains only that node and its darwin nixpkgs — no other input moves. The tag
-      is `v1.5.0` by the fallback rule (v1.6.0 adds a test that hardcodes `/bin/bash`)
-- [ ] `nix flake check` passes and the system toplevel builds without sudo
-- [ ] the built `mdd` passed upstream's whole test suite inside the Nix build (the override
-      puts `ps` in the sandbox) and prints `mdd 1.5.0`
-- [ ] the built `mdd` renders a Markdown file headlessly (manifest + PNG tiles, empty stderr)
-- [ ] `glow` 3.0.0 is in the built home profile
-- [ ] the build log has no new `evaluation warning:` line; a closure diff against the
+      is `v1.5.0` by the fallback rule (v1.6.0 adds a test that hardcodes `/bin/bash`) —
+      2026-11-29: step 2 (39 additions, 0 deletions against `12c9c7b`)
+- [x] `nix flake check` passes and the system toplevel builds without sudo — 2026-11-29:
+      steps 6 and 7
+- [x] the built `mdd` passed upstream's whole test suite inside the Nix build (the override
+      puts `ps` in the sandbox) and prints `mdd 1.5.0` — 2026-11-29: step 8 (519 passed, 0 failed)
+- [x] the built `mdd` renders a Markdown file headlessly (manifest + PNG tiles, empty stderr)
+      — 2026-11-29: step 8
+- [x] `glow` 3.0.0 is in the built home profile — 2026-11-29: `/etc/profiles/per-user/nikos/bin/glow`
+- [x] the build log has no new `evaluation warning:` line; a closure diff against the
       baseline (`nix path-info -r` + `comm`) adds only mddog, glow and the rebuilt system
-      paths
-- [ ] `reviewer` subagent run on the staged diff; findings fixed
+      paths — 2026-11-29: 0 lines; 2455 → 2459 paths (step 9)
+- [x] `reviewer` subagent run on the staged diff; findings fixed — 2026-11-29: step 10, two
+      passes; no blockers, two prose nits fixed
 
 ## Files to touch
 
@@ -72,6 +76,8 @@ Facts verified on 2026-11-29 on this machine:
   my system".
 - 2026-11-29, build: v1.6.0 fails one test that needs `/bin/bash` → the fallback rule below
   applies; pin `v1.5.0`. Upgrading later = the tag + one more `--skip` (or an upstream fix).
+- 2026-11-29, user: committed and pushed `d0851b1` themselves, mid-rebuild — no commit
+      authored by this session. `omni-apply` not run at the time of writing.
 
 ## Locked decisions
 
@@ -141,35 +147,54 @@ Facts verified on 2026-11-29 on this machine:
 
 #### 6. `nix flake check`
 - [x] passes — 2026-11-29: exit 0, "all checks passed!"; the log's only warning is the
-      standing `Git tree ... is dirty` line.
+      standing `Git tree ... is dirty` line. Run again on the final tree after the fallback:
+      exit 0, "all checks passed!" (`/tmp/opencode/mddog-glow/flake-check-2.log`).
 
 #### 7. Build the new system
 - `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel -o /tmp/opencode/mddog-glow/result`
 - Log kept; `grep -c 'evaluation warning'` on it is 0, or every line is one the baseline had.
-- [ ] builds without sudo — 
+- [x] builds without sudo — 2026-11-29: the first build (v1.6.0) exited 1 in mddog's
+      checkPhase (`a_pipe_path_sends_no_resume_report`, the `/bin/bash` test — Context); after
+      the fallback exit 0 →
+      `/nix/store/7fcghl9ychlz5kb22bhxncfp78klbggj-nixos-system-nixos-btw-26.11.20261129.113c616`
+      (log `/tmp/opencode/mddog-glow/build-2.log`; `grep -c 'evaluation warning'` on it = 0).
 
 #### 8. The built mddog and glow
 - From the result: the `mddog-*` store path; `nix log` of its derivation ends with
   `test result: ok` and `0 failed`; `mdd --version` is `mdd 1.5.0`; headless render of a
   Markdown file (manifest with tiles, empty stderr, exit 0 on SIGTERM, temp dir removed);
   `glow --version` is 3.0.0.
-- [ ] holds — 
+- [x] holds — 2026-11-29: store path `daz5kp7dwpj2acxz05j4s6296rfkp8m6-mddog-1.5.0`; the
+      build log's thirteen `test result:` lines are all `ok … 0 failed` (519 passed, 4
+      filtered — the macOS-only ones); `mdd --version` → `mdd 1.5.0`; `--headless 100
+      README.md` wrote its manifest in ~50 ms (two PNG tiles, valid magic), stderr 0 bytes,
+      exit 0 on SIGTERM, temp dir removed, no process left; `glow version 3.0.0`.
 
 #### 9. Closure diff
 - `comm -13 <(nix path-info -r <baseline> | sort) <(nix path-info -r <new> | sort)` (paths
   added) and `comm -23` (paths gone): only mddog, glow and the rebuilt system/home paths.
-- [ ] holds — 
+- [x] holds — 2026-11-29: baseline 2455 paths → 2459. Added 14: `mddog-1.5.0` (27 MB),
+      `glow-3.0.0` (19 MB) and the two paths mddog's font wrapper pulls in (`fonts.conf`,
+      `stix-two-2.13`, 8.7 MB), plus the ten rebuilt system/home paths. Gone 10: exactly
+      those ten (`nixos-system-…`, `home-manager-*`, `user-environment`, `etc`,
+      `system-units`, `hm-putter.json`, `hm_hmfontconfigfonts.xml`,
+      `unit-home-manager-nikos.service`). System closure 30.0 → 30.1 GiB.
 
 #### 10. Review
 - `reviewer` subagent on `git -C ~/.omni-nix diff --cached`; fix findings.
 - [x] verdict — 2026-11-29: no blockers, should-fix or nits. It had no shell access, so it
       read the working-tree files; the two things it could not confirm (lock = 39 additions,
       0 deletions; `mddog.nix` staged) were proven here in steps 2 and 6. Nothing to fix.
+      Second pass on the delta after the fallback: no blockers or should-fix; two nits in
+      this file's prose (a stale v1.6.0 rev in step 2's check, a Risks bullet framing the
+      fallback as still pending) — both fixed before the commit.
 
 #### 11. Stop and report
 - What the switch will activate, how to roll back, the commit to make. Ask the user to run
   `omni-apply`.
-- [ ] user decides — 
+- [ ] user decides — 2026-11-29: the user committed and pushed the seven files as `d0851b1`
+      "Added mddog" at 09:36, while the rebuild ran; the six config files are byte-identical
+      to the tree steps 6–9 verified. Not activated yet — `omni-apply` is still to run.
 
 ## Tests / verification
 
@@ -177,6 +202,9 @@ Facts verified on 2026-11-29 on this machine:
   + steps 8 and 9.
 - After the user's switch: `mdd --version`, `glow --version`, `mdd <file>.md` in Ghostty
   (outside tmux).
+- Checking mddog by hand: start it as `bash -c 'exec "$0" …' "$mdd" &` so that `$!` is mdd
+  itself. Bash does not always exec a backgrounded command directly, and the real process
+  is named `.mdd-wrapped` — `pgrep -x mdd` never finds it.
 
 ## Out of scope
 
