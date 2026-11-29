@@ -14,7 +14,12 @@
     # driver until 26.11 shipped 620.73.04 itself (see
     # modules/nvidiagpu-compute.nix).
     # --- HARDWARE ---
-    nixos-hardware.url = "github:NixOS/nixos-hardware/master";
+    nixos-hardware = {
+      url = "github:NixOS/nixos-hardware/master";
+      # Follow the system nixpkgs: its modules only need lib/options, and an
+      # unfollowed pin adds a second lock node that drifts on every update.
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     # --- HOME MANAGER ---
     # No release-26.11 branch yet (2026-11-29); master tracks the new stable.
@@ -65,7 +70,12 @@
     # git+file fetches the repo's TRACKED files — a brand-new file is
     # invisible to omni-apply until it is `git add`-ed (staging alone is
     # enough; no commit needed). Dirty tracked files are picked up as-is.
-    velocity.url = "git+file:///home/nikos/.config/quickshell";
+    velocity = {
+      url = "git+file:///home/nikos/.config/quickshell";
+      # Follow the system nixpkgs: the flake only wraps node/git for the bar,
+      # and its own nixos-unstable pin otherwise adds a third lock node.
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = { self, nixpkgs, home-manager, stylix, nixos-hardware, claude-code, ... }@inputs: {

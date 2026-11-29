@@ -50,6 +50,7 @@ Facts verified on 2026-11-29 on this machine:
   2026-11-28. Their release notes confirm master targets the new stable.
 - `flake.lock`: the system nixpkgs is the node `nixpkgs_2`. `velocity` and `nixos-hardware`
   carry their own nixpkgs and do not follow the root, so they are not affected.
+  (Pre-second-pass reading; both now follow — see Housekeeping.)
 - velocity's modules take the host's `pkgs` (HM module = `import ./nix/hm-module.nix self`;
   NixOS module = one PAM service option). Its own nixpkgs only builds `velocity-plugin`.
 - NixOS 26.11 release notes, items touching this config:
@@ -259,14 +260,15 @@ Facts verified on 2026-11-29 on this machine:
 - A kernel change means the NVIDIA module is rebuilt and a reboot is required.
 - Refuted by step 1: generation 58 equals a build of HEAD, so the `Starship` and `LLM Setup`
   commits are already running; the switch activates only the 26.11 changes.
-- velocity: lock pins `bd01df29`, the checkout is at `b7d01a5`. Not changed here; tell the
-  user.
+- velocity: re-pinned to the checkout HEAD `b7d01a53` (see Housekeeping); with `follows` it
+  also stopped pulling a second nixpkgs into the closure — dedup only, no rebuild-worthy
+  change.
 - Qt apps move from the legacy qtstyleplugins plugin to Qt's built-in GTK3 plugin (Home
   Manager change of 2026-06); `"gtk2"` restores the old look.
 - `services.pipewire.jack.enable` was deprecated; replaced on 2026-11-29 by the `pw-jack`
   wrapper (see Housekeeping below).
-- `home/artcraft/versions.json` is rewritten every 30 min by `artcraft-check.timer`; its unstaged
-  change is not part of this upgrade.
+- `home/artcraft/versions.json` only changes when `artcraft-upgrade` runs (the timer only
+  *checks*: `autoUpgrade = false`); it is tracked because the module reads it at build time.
 
 ## After the plan (user)
 
@@ -292,10 +294,17 @@ templates to 26.11. No kernel, driver or state-version change — a switch is en
   JACK clients run as `pw-jack <app>`.
 - `templates/*/flake.nix` + their locks: nixos-26.05 → nixos-26.11, relocked.
 - `CLAUDE.md`: the one-nixpkgs rule is documented.
+- `flake.nix`: `nixos-hardware` and `velocity` now follow the system nixpkgs, so the lock
+  holds a single `nixpkgs` node; `velocity` re-pinned to its checkout HEAD (`b7d01a5`).
+- `core/default.nix`: `networking.firewall.checkReversePath = "loose"` pinned explicitly —
+  26.11 changed the default, and docker/libvirt/tailscale route asymmetrically.
 - Check: `nix flake check` exits 0; the toplevel builds; the log has no `evaluation warning:`
   line; davinci evaluates to 21.1.2; `sw/bin/pw-jack` exists and `/etc/set-environment` has
   no jack path.
 - [x] holds — 2026-11-29: check exit 0; built
   `/nix/store/akm6dlszh8d3mshgz1sszz6fijfaxk85-nixos-system-nixos-btw-26.11.20261129.113c616`;
   0 evaluation warnings; diff-closures shows davinci-resolve 21.1.1 → 21.1.2 and libjack2
-  leaving the closure, no other version moves.
+  leaving the closure, no other version moves. After the follows + `checkReversePath` work
+  the final build is
+  `/nix/store/19fwrdgcqz6jax01yi5ab0ma022irhzx-nixos-system-nixos-btw-26.11.20261129.113c616`
+  (still 0 evaluation warnings; diff-closures only deduplicates velocity's second nixpkgs).

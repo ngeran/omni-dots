@@ -244,7 +244,9 @@
     },
     "nixos-hardware": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": [
+          "nixpkgs"
+        ]
       },
       "locked": {
         "lastModified": 1789127271,
@@ -263,19 +265,6 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1767892417,
-        "narHash": "sha256-8bW3q88CEg2u4hSP66Vf4lpbLonHz7hqDNBMcCY7E9U=",
-        "rev": "3497aa5c9457a9d88d71fa93a4a8368816fbeeba",
-        "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/unstable/nixos-26.05pre924538.3497aa5c9457/nixexprs.tar.xz"
-      },
-      "original": {
-        "type": "tarball",
-        "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz"
-      }
-    },
-    "nixpkgs_2": {
-      "locked": {
         "lastModified": 1795925868,
         "narHash": "sha256-kHGOWDAPZsuu9KO37Woo6LswTd86eyS8RsK51wfEMTY=",
         "rev": "113c61690ba6e41a3ad5d24e97c0e34f87667543",
@@ -286,22 +275,6 @@
         "id": "nixpkgs",
         "ref": "nixos-26.11",
         "type": "indirect"
-      }
-    },
-    "nixpkgs_3": {
-      "locked": {
-        "lastModified": 1793110635,
-        "narHash": "sha256-dhoW6VgFWlaodSY5jrBn+CF2FLmaUvDVgM7+C7T2+NM=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "31ecbaca1bdefa45dffc409f0250bd8039ea0010",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "ref": "nixos-unstable",
-        "repo": "nixpkgs",
-        "type": "github"
       }
     },
     "nixvim": {
@@ -358,7 +331,7 @@
         "home-manager": "home-manager",
         "netwatch": "netwatch",
         "nixos-hardware": "nixos-hardware",
-        "nixpkgs": "nixpkgs_2",
+        "nixpkgs": "nixpkgs",
         "nixvim": "nixvim",
         "stylix": "stylix",
         "velocity": "velocity"
@@ -512,14 +485,16 @@
     },
     "velocity": {
       "inputs": {
-        "nixpkgs": "nixpkgs_3"
+        "nixpkgs": [
+          "nixpkgs"
+        ]
       },
       "locked": {
-        "lastModified": 1793909329,
-        "narHash": "sha256-OLE7X2Fd4s6fqkhwThnpA11zFeNUwlkGKghIKpw7jgY=",
+        "lastModified": 1795893868,
+        "narHash": "sha256-vuADi0yD5efB2xhKoeEqluqwQx944YumuYJ9B5DqXlI=",
         "ref": "refs/heads/main",
-        "rev": "bd01df29b5c14e75440567f988486128a44ebc99",
-        "revCount": 462,
+        "rev": "b7d01a53acc05483b9cad05c25f24dc1b33faba1",
+        "revCount": 489,
         "type": "git",
         "url": "file:///home/nikos/.config/quickshell"
       },

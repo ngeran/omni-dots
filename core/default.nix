@@ -29,6 +29,11 @@
   # Global Networking Core
   networking.networkmanager.enable = true;
 
+  # 26.11 flipped this default to "loose"; pinned explicitly so a future nixpkgs
+  # change cannot silently tighten it. Docker bridges, libvirt NAT and tailscale
+  # all route asymmetrically — "strict" would drop their legitimate return traffic.
+  networking.firewall.checkReversePath = "loose";
+
   # =========================================================================
   # Nix Package Manager Settings
   # =========================================================================
