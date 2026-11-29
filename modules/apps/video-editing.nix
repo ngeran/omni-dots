@@ -56,6 +56,6 @@ in
 {
   home.packages = [
     davinci-wrapped
-    pkgs.blender       # This remains on your standard 26.05 branch
+    pkgs.blender       # This remains on your standard 26.11 branch
   ];
 }

@@ -47,7 +47,7 @@
       omni-apply = "sudo nixos-rebuild switch --flake ~/.omni-nix/#$(cat /etc/hostname)";
       # Update everything, MANUALLY, when you decide (~monthly is plenty).
       # Moves flake.lock to the latest commit of each input branch
-      # (nixos-26.05, nixos-hardware master, nixvim main, ...) and rebuilds.
+      # (nixos-26.11, nixos-hardware master, nixvim main, ...) and rebuilds.
       # Afterwards, commit flake.lock so the repo records what you run.
       # Rollback if an update misbehaves:
       #   sudo nixos-rebuild switch --rollback   (or older entry in boot menu)

@@ -38,9 +38,12 @@
   services.avahi = {
     enable = true;
     nssmdns4 = true; # resolve <hostname>.local via multicast DNS
-    publish = {
-      enable = true;
-      addresses = true; # announce this host too, so the pwni can find us
+    # Announce this host too, so the pwni can find us. 26.11 dropped
+    # `publish.enable` (obsolete) and `publish.addresses` (renamed) for the
+    # daemon's own switches — both default to off there.
+    settings.publish = {
+      "disable-publishing" = false;
+      publish-addresses = true;
     };
   };
 

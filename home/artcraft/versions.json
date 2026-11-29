@@ -2,9 +2,9 @@
   "photocraft": {
     "displayName": "PhotoCraft",
     "repo": "storytold/photocraft",
-    "version": "0.24.0-rc.2",
-    "url": "https://github.com/storytold/photocraft/releases/download/v0.24.0-rc.2/photocraft-0.24.0-rc.2-linux-x86_64.AppImage",
-    "hash": "sha256-WC2atqVcaNXs+FlBfDM+b4Cl2W/vwv+o4GOqcYw9I78="
+    "version": "0.23.1-nightly.20261129.46221376645.1.ge0b1d8ff5fe9",
+    "url": "https://github.com/storytold/photocraft/releases/download/v0.23.1-nightly.20261129.46221376645.1.ge0b1d8ff5fe9/photocraft-0.23.1-nightly.20261129.46221376645.1.ge0b1d8ff5fe9-linux-x86_64.AppImage",
+    "hash": "sha256-Ohlz3aKi8By0aQDKXlwLIAo46rSEK5Ib1bkif8Ryt5Q="
   },
   "vectorcraft": {
     "displayName": "VectorCraft",

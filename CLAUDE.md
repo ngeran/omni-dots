@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A NixOS + Home Manager **flake** that defines a single machine, `nixos-btw` (x86_64-linux, NixOS 26.05, AMD Ryzen CPU + NVIDIA GPU desktop). It installs the OS, packages, services, **ingests application configs** (fastfetch, tmux, hypr), and seeds theme files — but the actual desktop shell is **not** here.
+A NixOS + Home Manager **flake** that defines a single machine, `nixos-btw` (x86_64-linux, NixOS 26.11, AMD Ryzen CPU + NVIDIA GPU desktop). It installs the OS, packages, services, **ingests application configs** (fastfetch, tmux, hypr), and seeds theme files — but the actual desktop shell is **not** here.
 
 **Two-repo split — understand this before editing:**
 - `~/.omni-nix/` (this repo → **`github.com/ngeran/omni-dots`**) — the Nix flake. Declares system + home config, installs Quickshell as a package, and ingests app configs.
@@ -77,14 +77,14 @@ When adding a new secret: store the raw value in `~/.config/secrets/<name>`, rea
 
 ## Hardware specifics baked into the config
 
-- **NVIDIA RTX 5080 (Blackwell, GB203):** needs **open** kernel modules — proprietary modules have NO GB20x support at all — on driver ≥570. `modules/nvidiagpu-compute.nix` sets `hardware.nvidia.open = true` + `package = nvidiaPackages.stable` (resolves to ~595), `modesetting.enable = true`, and the Wayland-required `nvidia_drm.modeset=1` (+ `fbdev=1` for a working TTY framebuffer). Video decode goes through `nvidia-vaapi-driver` (NVDEC) with `LIBVA_DRIVER_NAME=nvidia` + `NVD_BACKEND=direct`. Ollama uses `ollama-cuda`. (Migrated from an AMD RX 7600 / ROCm — the old `gfx` override + `ollama-rocm` are gone.)
+- **NVIDIA RTX 5080 (Blackwell, GB203):** needs **open** kernel modules — proprietary modules have NO GB20x support at all — on driver ≥570. `modules/nvidiagpu-compute.nix` sets `hardware.nvidia.open = true` + `package = nvidiaPackages.stable` (the channel's production driver — 620.73.04 on 26.11), `modesetting.enable = true`, and the Wayland-required `nvidia_drm.modeset=1` (+ `fbdev=1` for a working TTY framebuffer). Video decode goes through `nvidia-vaapi-driver` (NVDEC) with `LIBVA_DRIVER_NAME=nvidia` + `NVD_BACKEND=direct`. Ollama uses `ollama-cuda`. (Migrated from an AMD RX 7600 / ROCm — the old `gfx` override + `ollama-rocm` are gone.)
 - **AMD Ryzen 7 7700X (Zen 4):** `amd_pstate=active` kernel param (`hosts/desktop/default.nix`) selects the modern P-State EPP driver.
 - **Wi-Fi/Bluetooth:** Realtek RTL8922AE (Wi-Fi 7) — driven by `rtw89_8922ae`, which **auto-loads** (no force-load; the old `mt7922` force-load was removed — that name never existed in-kernel and errored every boot). `btusb` autosuspend is disabled in `modules/bluetooth.nix` to stop the ~20 s controller re-setup storm on reconnect.
 - **Mounts** (`hosts/desktop/default.nix`): `/mnt/INLAND-500GB` and `/mnt/WD_BLACK-500GB` (both ext4), plus bind mounts mapping nvim state dirs onto `/persist` for persistence across reboots.
 
 ## Version pins & gotchas
 
-- All inputs track **release-26.05** except **nixvim**, which uses `main` for 26.05 compatibility. Its nixpkgs release-version check is disabled (`version.enableNixpkgsReleaseCheck = false`) and `nixpkgs.source` is pinned to the flake input to silence `follows` warnings — see `modules/apps/nixvim/default.nix`.
+- nixpkgs tracks **nixos-26.11**. home-manager and stylix track `master` until their `release-26.11` branches exist (2026-11-29: they did not) — then point the URLs at them. nixvim uses `main`. Its nixpkgs release-version check is disabled (`version.enableNixpkgsReleaseCheck = false`) and `nixpkgs.source` is pinned to the flake input to silence `follows` warnings — see `modules/apps/nixvim/default.nix`.
 - `home-manager` uses `useGlobalPkgs` + `useUserPackages`, with `backupFileExtension = "backup"` (conflicting home files get `.backup` suffixes instead of blocking the switch). When you ingest a new config, HM moves the existing live `~/.config/<app>` to `<app>.backup` on first deploy — remove it after verifying the symlink.
 - **On-demand heavy daemons:** `ollama` (CUDA) and `libvirtd` do **not** auto-start at boot — each has `systemd.services.<name>.wantedBy = lib.mkForce [ ]`. Bring one up when you need it: `sudo systemctl start {ollama|libvirtd}` (libvirtd also socket-activates on first virt-manager use). **Docker DOES still start at boot** by choice (it used to be required by the old k8s registry container; starting it is cheap and expected). Deliberate — these are heavyweight and not used every session.
 - `wallpaper.jpg` is a large binary (~6.8 MB) committed directly to the repo and is the Stylix palette source. Edit by replacing the file, not by editing in place. (It feeds Stylix at build time; live wallpaper changes go through matugen, not this file.)

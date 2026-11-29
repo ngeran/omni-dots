@@ -1,328 +1,274 @@
-# PLAN — `#llm` template, ML data on INLAND, learning project skeleton
+# PLAN — NixOS 26.05 → 26.11 upgrade (`nixos-btw`)
 
-Status: **done (2026-11-28)** — the user chose `all`, in order; all 14 steps are
-built and checked, and nothing is committed: both repos wait for the user's
-review. The build notes under the steps list every deviation from their text.
-Date: 2026-11-28
-Session scope: new `templates/llm/`, the templates block of `flake.nix`,
-`DEV-ENVIRONMENTS.md`, `README.md`; outside the repo `/mnt/INLAND-500GB/llm/`,
-`~/.cache/huggingface`, `~/github/projects/llm-lab`, and one throwaway directory
-under `/tmp/opencode`.
-The previous plan in this file (Starship prompt) is in git history:
-`git show 6ecc7b0:PLAN.md`. Its steps are built and still wait for `omni-apply`.
+Status: **built and reviewed (2026-11-29)** — steps 1–11 done; waiting for the user's decision on
+`omni-apply` + reboot. Nothing switched.
+Date: 2026-11-29
+Session scope: move the inputs to 26.11, delete the driver override 26.11 makes redundant,
+fix what the release notes break, prove the system builds. **No `switch`, no reboot** — the
+user approves those.
 
 ## Goal
 
-Make GPU fine-tuning work from a plain terminal (`#llm` template), move the
-Hugging Face cache and the test evidence to INLAND, and scaffold the learning
-project that follows `/mnt/INLAND-500GB/llm/docs/AI-WORKFLOW_v1.md`.
+Upgrade the flake from `nixos-26.05` to `nixos-26.11` with unchanged behaviour, and list
+every incompatibility found (fixed here, or flagged for the user).
 
 ## Acceptance criteria
 
-- [x] A project created with `nix flake init -t ~/.omni-nix#llm` passes `uv sync` and `just gpu-check` on the GPU.
-- [x] The repo's check command passes (evaluation tier, no switch).
-- [x] `~/.cache/huggingface` resolves onto INLAND and a cached model loads offline through the old path.
-- [x] The test evidence is on INLAND.
-- [x] `~/github/projects/llm-lab` exists, with working scripts for workflow steps 1–2 and stubs for steps 3–9.
-- [x] No secret touched, nothing made global, and nothing deleted except the two items named in steps 8 and 9. (One observation is recorded under step 14.)
+- [x] `nixpkgs` is locked to a `nixos-26.11` commit; home-manager and stylix are locked to
+      commits that evaluate against it — 2026-11-29: nixpkgs 113c61690ba6, home-manager master 5f5abf5eb8de, stylix master 3482216365d1
+- [x] the `nixpkgs-nvidia` input and its lock node are gone; the driver still evaluates to
+      620.73.04 (what runs today) — 2026-11-29: checked by eval (step 4)
+- [x] `system.stateVersion` and `home.stateVersion` are still `"26.05"` — 2026-11-29: both evaluate to "26.05"
+- [x] the dashboard's pkexec path keeps working under 26.11 (wrapper is opt-in there) — 2026-11-29: `enablePkexecWrapper` and `wrappers.pkexec.enable` are true; runtime check after the switch
+- [x] `nix flake check` passes and the system toplevel builds without sudo — 2026-11-29: exit 0; built `nixos-system-nixos-btw-26.11.20261129.113c616`
+- [x] `reviewer` subagent run on the staged diff; findings fixed — 2026-11-29: verdict "ship"; unused `lib` argument removed, Status line synced
+- [x] incompatibility list delivered to the user — 2026-11-29: delivered with the final report
 
 ## Files to touch
 
-- `templates/llm/flake.nix`, `flake.lock` — the devShell (new)
-- `templates/llm/pyproject.toml`, `uv.lock`, `.python-version` — pinned Python stack (new)
-- `templates/llm/.envrc`, `.gitignore`, `justfile`, `README.md` — project rails (new)
-- `templates/llm/scripts/gpu_check.py` — the smoke test (new)
-- `flake.nix` — register `templates.llm` in the templates block only
-- `DEV-ENVIRONMENTS.md`, `README.md` — document `#llm`
-- Outside the repo: `/mnt/INLAND-500GB/llm/…`, `~/.cache/huggingface` (symlink), `~/github/projects/llm-lab/…`
+| File | Change |
+| --- | --- |
+| `flake.nix` | inputs: nixpkgs → `nixos-26.11`, home-manager + stylix → `master`, delete the NVIDIA pin block |
+| `flake.lock` | written by `nix flake lock` only |
+| `modules/nvidiagpu-compute.nix` | plain `nvidiaPackages.stable`; override comments rewritten |
+| `modules/stylix.nix` | `security.polkit.enablePkexecWrapper = true;` next to the polkit rule |
+| `core/default.nix` | journald `SyncIntervalSec` via `services.journald.settings.Journal` (`extraConfig` is removed in 26.11) |
+| `CLAUDE.md`, `README.md`, `home/default.nix`, `hosts/desktop/default.nix`, `modules/apps/video-editing.nix` | version mentions in comments/docs only |
+| `modules/pwnagotchi.nix` | avahi `publish.enable` / `publish.addresses` → `settings.publish` |
+| `modules/ollama.nix` | `services.ollama.models` → `modelsDir` |
+| `home/apps.nix` | explicit `home.pointerCursor.enable`; Qt platform theme `gtk` → `gtk3` |
 
 ## Context
 
-Facts verified on 2026-11-28 on this machine (full log: `/tmp/opencode/llm-check/FINDINGS.md`):
+Facts verified on 2026-11-29 on this machine:
 
-- A real terminal has `LD_LIBRARY_PATH` set to the pipewire dir only. So
-  `import torch` fails with `Found no NVIDIA driver`: `libcuda.so.1` lives in
-  `/run/opengl-driver/lib` (system path, follows the running driver) and is on
-  no library path.
-- Triton JIT, `torch.compile` and Unsloth all fail with
-  `FileNotFoundError: '/sbin/ldconfig'`. Fix: `TRITON_LIBCUDA_PATH=/run/opengl-driver/lib`
-  plus a C compiler on `PATH`.
-- `pkgs.mkShell { packages = [ python3 uv ]; }` already provides
-  gcc-wrapper (cc/gcc/g++), gnumake and binutils. The login shell has none.
-- Setting `LD_LIBRARY_PATH` as a `mkShell` attribute (or `env.`) replaces the
-  inherited value. A `shellHook` export with `${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` prepends.
-- A bare `uv venv` picks uv-managed Python 3.14.6. A `.python-version` of
-  `3.12` selects uv-managed 3.12.13, the interpreter the whole stack was tested on.
-- uv index pitfall: `--extra-index-url https://download.pytorch.org/whl/cu130`
-  silently downgrades unsloth to 2025.7.2. The correct form is an explicit
-  `[[tool.uv.index]]` plus `[tool.uv.sources]` (tested files:
-  `/tmp/opencode/llm-check/unsloth-proj/pyproject.toml` and `uv.lock`).
-- uv's default HTTP timeout (30 s) failed on the 527 MiB cuDNN wheel.
-  `UV_HTTP_TIMEOUT=600` worked.
-- Unsloth writes `unsloth_compiled_cache/` into the working directory.
-- Tested stack: torch 2.14.1+cu130, torchvision 0.29.1+cu130, unsloth 2026.11.8,
-  unsloth-zoo 2026.11.12, transformers 5.17.0, trl 1.15.0, peft 0.22.0,
-  accelerate 1.16.0, bitsandbytes 0.50.2, xformers 0.0.36, triton 3.8.0,
-  datasets 4.8.5, huggingface-hub 1.33.0.
-- Hugging Face cache `~/.cache/huggingface`: 50 GB, of which 35 GB is a shared
-  blob store at the top (`hub/blobs/<2 hex>/<sha256>`). Each model folder links
-  into it with relative symlinks, so the directory moves only as a whole.
-  It also holds 115 dead `*.incomplete` fragments (16.9 GB) from Nov 20–21.
-- `/mnt/INLAND-500GB` is `/dev/nvme2n1`, ext4, `nofail`, 344 GB free, owned by
-  `nikos`. uv's cache and venvs must share a disk: uv copies instead of
-  hardlinking otherwise (uv docs, "Cache directory").
-- `templates/dev/` has `flake.nix`, `.envrc`, `.gitignore` and no lock.
-  `templates/python/` additionally ships `pyproject.toml`, `uv.lock`,
-  `justfile`, `README.md`, `flake.lock`. `CLAUDE.md` lists no templates.
-- `PLAN.md` is tracked and clean at `6ecc7b0`.
+- Running system: generation 58, NixOS `26.05.20260911.21a67dc`, kernel 6.18.50, NVIDIA
+  driver 620.73.04 (open kernel module, `DynamicPowerManagement 0`). Git tree clean at
+  `03d56c0 LLM Setup`.
+- `nixos-26.11` exists (first commit 2026-11-29 04:17 UTC). home-manager and stylix have
+  **no `release-26.11` branch** ("Branch not found"); their `master` tips are 2026-11-27 and
+  2026-11-28. Their release notes confirm master targets the new stable.
+- `flake.lock`: the system nixpkgs is the node `nixpkgs_2`. `velocity` and `nixos-hardware`
+  carry their own nixpkgs and do not follow the root, so they are not affected.
+- velocity's modules take the host's `pkgs` (HM module = `import ./nix/hm-module.nix self`;
+  NixOS module = one PAM service option). Its own nixpkgs only builds `velocity-plugin`.
+- NixOS 26.11 release notes, items touching this config:
+  - `pkexec` setuid wrapper is opt-in (`security.polkit.enablePkexecWrapper`) — this repo
+    runs `pkexec qs-apply-wallpaper` from the dashboard (`modules/stylix.nix`).
+  - `security.wrappers` sources must be ELF binaries — used by `modules/apps/netwatch.nix`
+    and `modules/apps/sniffnet.nix` (both point at package binaries).
+  - `programs.fuse` is opt-in (consumers enable it) — value in the new eval to be checked.
+  - `services.journald.extraConfig` is removed (→ `services.journald.settings.Journal`) —
+    `core/default.nix` sets `SyncIntervalSec=15s` there. Not in my notes reading: the first
+    `nix flake check` failed on it (step 5b).
+  - `programs.hyprland` enables `security.rtkit` by default — already on (`modules/audio.nix`).
+  - Portals are found via `XDG_DATA_DIRS` — config uses `xdg.portal.extraPortals` (fine).
+  - `qt.platformTheme` drops `gtk2` — config uses `qt.platformTheme.name = "gtk"` (fine).
+  - Removed and not used here: `systemd.user.extraConfig`,
+    `security.unprivilegedUsernsClone`, `lib.nixosSystem` `extraArgs`/`check`.
+  - Informational: systemd-boot entries are renamed (old ones keep working as rollback);
+    `networking.firewall.checkReversePath` defaults to `"loose"`; openssh adds an ML-DSA
+    host key; Nix becomes 2.35 (2.34.8 here).
+- Home Manager 26.11 notes: long-deprecated aliases are removed and now fail evaluation
+  ("names the replacement"). A grep of `home/` and `modules/` finds none of the named
+  options; the build proves the rest.
+- The nvidia module's own TODO asks for exactly this: once the channel carries ≥ 620.73.04,
+  delete the input and the override and restore `nvidiaPackages.stable`.
 
 ## Decision log
 
-- **Data on INLAND (user, 2026-11-28):** "to keep the main harddrive out of this
-  I was thinking to move all the testing data where the models are in
-  /mnt/INLAND-500GB/" — accepted. WD_BLACK was only suggested because it was empty.
-- **Go-ahead (user, 2026-11-28):** "go" to writing the workflow doc and this plan.
-- **Project name (user, 2026-11-28):** "llm-lab" (the earlier "llm0lab" was a typo,
-  "not llm0lab"). The project is `~/github/projects/llm-lab`.
-- **Dead fragments (user, 2026-11-28):** "go ahead with the recommandation" —
-  step 6 copies without `*.incomplete`.
-- **Run (user, 2026-11-28):** "All, in order" — phases 0 to 3 back to back.
+- 2026-11-29, user: "nixos 26.11 has been released , i was waiting a long time for this
+  update , review the current configuration and make the changes needed to upgrade. Also
+  flag any incomatibilities"
 
 ## Locked decisions
 
 | Decision | Choice |
-|---|---|
-| Template name | `llm` — `nix flake init -t ~/.omni-nix#llm` |
-| Shell packages | `python3`, `uv` only (mkShell already brings cc and make) |
-| Variables set by `shellHook` | `TRITON_LIBCUDA_PATH=/run/opengl-driver/lib`; `LD_LIBRARY_PATH=/run/opengl-driver/lib:<stdenv.cc.cc.lib>:<inherited>`; `UV_HTTP_TIMEOUT=600` |
-| Interpreter | uv-managed 3.12 via `.python-version` |
-| Python stack | the tested pins, with `uv.lock` (unsloth 2026.11.8) |
-| PyTorch index | explicit `[[tool.uv.index]]` + `[tool.uv.sources]`, never `--extra-index-url` |
-| Template lock | ships `flake.lock`, like `#python` |
-| Docs | `DEV-ENVIRONMENTS.md`, `README.md`; `CLAUDE.md` unchanged |
-| Hugging Face cache | whole `~/.cache/huggingface` to `/mnt/INLAND-500GB/llm/cache/huggingface`; symlink at the old path; copy, verify, rename, then delete on the user's OK |
-| uv cache | stays at `~/.cache/uv` (projects and venvs live on the root disk) |
-| Learning project | `~/github/projects/llm-lab`; code and venv on the root disk, data and runs on INLAND |
-| Skeleton scope | working scripts for workflow steps 1–2; stubs for steps 3–9 |
+| --- | --- |
+| nixpkgs | `nixpkgs/nixos-26.11` |
+| home-manager, stylix | `master` until `release-26.11` exists; then switch the URLs (lock keeps the rev meanwhile) |
+| state versions | keep `"26.05"` (system and home) |
+| NVIDIA driver | channel's `nvidiaPackages.stable` (620.73.04 in 26.11); pin and override deleted |
+| Unstable-sourced packages (Hyprland + portal, opencode, matugen, davinci) | unchanged this round — flagged as a follow-up |
+| `switch`, reboot | not run by this session; the user approves |
 
 ## Conventions
 
-- Follow `templates/dev/flake.nix` for the flake comment style and
-  `templates/python/justfile` for recipe style.
-- The flake reads the git index: `git add` before any check.
-- Evaluation only, no sudo, no switch. This plan changes no system output, so
-  `omni-apply` is not needed for it.
-- Python deps come from `uv` venvs, never pip against Nix python.
-- Verify every library kwarg against the installed version before using it;
-  the stack is in the throwaway project after step 5.
-- No destructive command except the two named in steps 8 and 9. Approving this
-  plan approves those two.
-- Secrets in `~/.config/secrets/` are not touched. `HF_TOKEN` wiring is out of scope.
+- The flake reads the git index: `git add` before any check. Never `switch` without approval.
+- Evaluation check without sudo:
+  `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel`
+  (never `nixos-rebuild switch`). Build links go to `/tmp/opencode/upgrade2611/`, not the repo.
+- `git` always as `git -C ~/.omni-nix …`.
+- Small modules, comments explain why, complete files. No new dependencies.
+- Validate in order: `nix flake check`, then the real build. Fix failures before moving on.
+- Run the `reviewer` subagent on `git -C ~/.omni-nix diff --cached` and fix what it finds.
 
 ## Steps
 
-### Phase 0 — evidence and data folder (outside the repo)
+### Phase 0 — Baseline
 
-#### 1. Create the INLAND layout and copy the test evidence off `/tmp`
+#### 1. HEAD builds on 26.05 and matches the running system
+- Tree untouched. Build:
+  `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel -o /tmp/opencode/upgrade2611/baseline`
+- Check: `readlink -f /tmp/opencode/upgrade2611/baseline` vs `readlink -f /run/current-system`
+- [x] equal — both are
+      `/nix/store/6zqcfj56c9yh737y4kkrzfmywbasc46g-nixos-system-nixos-btw-26.05.20260911.21a67dc`
+      (2026-11-29; build was instant). HEAD is what runs: no never-applied change rides
+      along with the upgrade.
 
-- `mountpoint -q /mnt/INLAND-500GB`
-- `mkdir -p /mnt/INLAND-500GB/llm/{cache,data,evidence,runs}` (`docs/` exists)
-- `rsync -a /tmp/opencode/llm-check/ /mnt/INLAND-500GB/llm/evidence/llm-check/`
-- Leave `/tmp/opencode/llm-check` in place; nothing is deleted here.
-- Check: `[ "$(find /tmp/opencode/llm-check | wc -l)" = "$(find /mnt/INLAND-500GB/llm/evidence/llm-check | wc -l)" ] && echo COPY_OK`
-- [x] `COPY_OK`, and `ls /mnt/INLAND-500GB/llm` lists `cache data docs evidence runs`
+### Phase 1 — Inputs
 
-### Phase 1 — `#llm` template (repo)
+#### 2. `flake.nix` → 26.11
+- `nixpkgs.url = "nixpkgs/nixos-26.11"`
+- home-manager and stylix: `github:nix-community/<name>/master` (no release branch yet)
+- delete the `nixpkgs-nvidia` input and its comment block; keep the sentences that explain
+      why `nixpkgs-unstable` stays on its own lock (they still apply)
+- nixvim comment: drop "for 26.05 compatibility"
+- `git -C ~/.omni-nix add flake.nix && nix flake lock`
+- Check: `git -C ~/.omni-nix diff flake.lock` — only the nixpkgs, home-manager and stylix
+  nodes (plus their own inputs) change; no `nixpkgs-nvidia` node left
+- [x] lock shows `nixos-26.11` for the system nixpkgs — passed 2026-11-29: `nixpkgs_2` → `nixos-26.11` rev `113c61690ba6`;
+  home-manager → master `5f5abf5eb8de`; stylix → master `3482216365d1` (plus its own `gnome-shell` and nix-systems
+  sub-inputs); `nixpkgs-nvidia` node gone; every other root input byte-identical.
 
-#### 2. `templates/llm/flake.nix` — the devShell
+#### 3. What the lock actually gives
+- Check:
+  `nix eval --raw .#nixosConfigurations.nixos-btw.config.hardware.nvidia.package.version`
+  → 620.73.04
+- Check: `nix eval --raw .#nixosConfigurations.nixos-btw.config.boot.kernelPackages.kernel.version`
+- Check: `nix eval --raw .#nixosConfigurations.nixos-btw.pkgs.hyprland.version`
+- [x] driver version equals today's; kernel and Hyprland versions recorded — 2026-11-29: `nvidiaPackages.stable`
+  620.73.04 (same as running); kernel 6.18.65 (running 6.18.50); Hyprland 0.57.2 (same as the unstable override);
+  xdg-desktop-portal-hyprland 1.5.0; Nix 2.35.6 (running 2.34.8); channel opencode 2.3.0.
 
-- `inputs.nixpkgs.url = "nixpkgs/nixos-26.05"`, one system `x86_64-linux`, as in `templates/dev/flake.nix`.
-- `packages = [ python3 uv ]`.
-- `shellHook`: export `TRITON_LIBCUDA_PATH="/run/opengl-driver/lib"`; export
-  `LD_LIBRARY_PATH="/run/opengl-driver/lib:${lib.makeLibraryPath [ stdenv.cc.cc.lib ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`
-  (this is the `hook` variant of the probe flake in `evidence/llm-check/shelltest/flake.nix`);
-  export `UV_HTTP_TIMEOUT="600"`; then a short banner in the `#dev` style.
-- Comments explain why each variable exists, in the file's own style.
-- `cd templates/llm && nix flake lock` (network: fetches the current 26.05 tarball).
-- Check: `git add templates/llm && nix-instantiate --parse templates/llm/flake.nix > /dev/null && echo PARSE_OK`
-- Check: `nix develop ./templates/llm --command bash -c 'echo "$TRITON_LIBCUDA_PATH"; echo "$LD_LIBRARY_PATH" | tr ":" "\n" | head -2; command -v cc; python3 --version; uv --version'`
-- [x] first line `/run/opengl-driver/lib`; the library path starts with that dir, then the gcc lib dir, and keeps inherited entries; `cc` resolves; versions print
-- Build note (2026-11-28): Nix 2.34 reads a bare `templates/llm` as the GitHub
-  shorthand `owner/repo` (`github:NixOS/templates`, ref `llm`, HTTP 422), and it
-  refuses a flake file that is not in the git index. The commands use the path
-  form `./templates/llm`, and `git add templates/llm` runs before every Nix call.
-  Locked nixpkgs: `nixos-26.05.15197.5b31ff946309` (2026-11-24).
+### Phase 2 — Driver override
 
-#### 3. `templates/llm/` — the Python side
+#### 4. `modules/nvidiagpu-compute.nix`: back to the channel driver
+- `package = config.boot.kernelPackages.nvidiaPackages.stable;`
+- comments: keep the Xid history and the kernelPackages-scoping lesson, say why the pin
+      went away; drop the now unused `inputs` argument
+- Check: `nix eval --raw .#nixosConfigurations.nixos-btw.config.hardware.nvidia.package.version`
+  still prints 620.73.04;
+  `grep -nE "inputs\.nixpkgs-nvidia|nixpkgs-nvidia\.url" flake.nix modules/nvidiagpu-compute.nix`
+  prints nothing (the history comments keep the input's name)
+- [x] both hold — 2026-11-29: eval prints 620.73.04; grep prints nothing
 
-- `pyproject.toml`: copy of `evidence/llm-check/unsloth-proj/pyproject.toml` with `name = "llm-project"`; keep the pins and the explicit index block.
-- `.python-version`: `3.12`.
-- `.gitignore`: the `#dev` file plus `/unsloth_compiled_cache/`.
-- `.envrc`: the `templates/python/.envrc` pattern (`use flake`, then activate `.venv` if present).
-- `justfile`: recipes `sync` (`uv sync`) and `gpu-check` (`uv run python scripts/gpu_check.py`), in the `templates/python/justfile` style.
-- `scripts/gpu_check.py`: reduced from `evidence/llm-check/gpu_check.py` and `compile_check.py`. Checks: torch import and arch list; `libcuda.so.1` loads; device name, total and free VRAM; bf16 GEMM; Triton JIT compile; `torch.compile`. One `PASS`/`FAIL` line per check, exit 1 if any fails.
-- `README.md`: what the shell sets and why, first run (`uv sync`, `just gpu-check`), a pointer to `DEV-ENVIRONMENTS.md`.
-- Inside the shell: `nix develop ./templates/llm --command uv lock` (network for metadata).
-- Check: `for p in unsloth torch transformers trl xformers bitsandbytes; do grep -A1 "^name = \"$p\"$" templates/llm/uv.lock | sed -n '2p'; done`
-- [x] versions are `2026.11.8`, `2.14.1+cu130`, `5.17.0`, `1.15.0`, `0.0.36`, `0.50.2`. If any differs, stop and report; do not re-pin by hand.
-- Lock note (build, 2026-11-28): `uv lock` resolved the same 127 packages as the
-  tested lock. One marker-restricted entry moved, `uvicorn` 0.54.0 → 0.55.0
-  (under `mlx-vlm`, `darwin`/`arm64` only, not installed on this machine).
-- Check: `just --justfile templates/llm/justfile --list`
-- [x] lists `gpu-check` and `sync`
+### Phase 3 — 26.11 incompatibilities
 
-#### 4. Register the template and document it
+#### 5. pkexec wrapper (breaks without a change)
+- Check: `nix eval --raw .#nixosConfigurations.nixos-btw.config.security.polkit.enablePkexecWrapper`
+  (option exists, value before the fix)
+- set `security.polkit.enablePkexecWrapper = true;` in `modules/stylix.nix` with a comment
+- Check: same eval prints `true`
+- [x] holds — 2026-11-29: `enablePkexecWrapper` is `true`; `security.wrappers.pkexec`
+  evaluates to enable=true, setuid=true, owner root (was enable=false before the fix,
+  enable=true on the 26.05 baseline)
 
-- `flake.nix`: one comment line after `#dev` in the templates header, and
-  `templates.llm = { path = ./templates/llm; description = "LLM / GPU fine-tuning devShell — python + uv, CUDA and Triton wired (no image)"; };`
-  before `templates.default`.
-- `README.md`: one line in the repo tree (before `dev/`), and `#llm` mentioned in the "Create a NEW project" paragraph and its init comment.
-- `DEV-ENVIRONMENTS.md`: a table row; `#llm` in the init block and its `git add` hint (`flake.nix .envrc pyproject.toml uv.lock .python-version justfile scripts`); the "Templates available" line; a short "LLM / GPU projects (`#llm`)" section of at most 25 lines following the file's existing style.
-- Check: `git add PLAN.md flake.nix README.md DEV-ENVIRONMENTS.md templates/llm && nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel`
-- [x] build succeeds
-- Check: `nix eval --raw .#templates.llm.description && echo` (if `nix eval` cannot select into `templates`, step 5 proves the registration instead)
-- [x] prints the description
-- Build note (2026-11-28, review): the `git add` hint above now reads `flake.nix flake.lock .envrc pyproject.toml uv.lock .python-version justfile scripts`, in both places, as `templates/llm/README.md` has it from the start. Nix evaluates a git flake from the index: in a scratch copy with `flake.lock` unstaged, `nix flake metadata --no-update-lock-file` reported "requires lock file changes" and began resolving nixpkgs afresh; staged, it used the pinned `nixos-26.05.15197.5b31ff946309`.
+#### 5b. Journald: `services.journald.extraConfig` is removed (found by `nix flake check`)
+- Step 9's first run failed the evaluation: "The option definition
+  `services.journald.extraConfig' … no longer has any effect; please remove it.
+  Use services.journald.settings.Journal instead." — `core/default.nix` sets
+  `SyncIntervalSec=15s` there (crash-evidence hardening).
+- Replace it with `services.journald.settings.Journal.SyncIntervalSec = "15s";`
+  (option verified in the locked nixpkgs: `nixos/modules/system/boot/systemd/journald.nix` —
+  freeform `attrsOf unitOption`, rendered by `settingsToSections`)
+- Check: `nix eval --json .#nixosConfigurations.nixos-btw.config.services.journald.settings.Journal`
+  shows `SyncIntervalSec` `"15s"`; step 9 passes
+- [x] holds — 2026-11-29: `services.journald.settings.Journal` evaluates to
+  `{"Audit":"keep","SyncIntervalSec":"15s"}`; `core/default.nix` edited
 
-#### 5. Prove the template end to end on the GPU
+#### 5c. Options the build reported as renamed, obsolete or deprecated
+- Read the `evaluation warning:` lines of the build log (the first build had six).
+- Fixed: avahi `publish.enable` and `publish.addresses` → `services.avahi.settings.publish`
+  (modules/pwnagotchi.nix); `services.ollama.models` → `modelsDir` (modules/ollama.nix);
+  Home Manager `qt.platformTheme.name` `"gtk"` → `"gtk3"` and an explicit
+  `home.pointerCursor.enable` (home/apps.nix; in current HM `gtk` already means `gtk3`).
+- Left on and flagged: `services.pipewire.jack.enable` (modules/audio.nix).
+- Check: `nix flake check` exits 0 and the rebuilt log holds only the pipewire warning
+- [x] holds — 2026-11-29: check exit 0, rebuild exit 0; the only `evaluation warning` left is
+  `services.pipewire.jack.enable`; evals: `modelsDir` = /mnt/INLAND-500GB/ollama/models,
+  `pointerCursor.enable` true, `qt.platformTheme.name` "gtk3"
 
-- `mkdir -p /tmp/opencode/llm-tpl-test && cd /tmp/opencode/llm-tpl-test && git init -q && nix flake init -t ~/.omni-nix#llm && git add -A`
-- `nix develop --command bash -c 'uv sync && uv run python scripts/gpu_check.py'` (wheels are cached; uv may fetch index metadata)
-- Check: the exit status of that command and its output
-- [x] exit 0 and every line says `PASS` (all six check lines; re-run after a wording fix in the bf16 line)
+#### 6. Cap wrappers must be ELF (netwatch, sniffnet)
+- Check: the phase 4 build succeeds (a script source fails the system build);
+  `nix path-info -r <toplevel> | grep security-wrapper-`
+- [x] both wrappers exist — 2026-11-29: the 26.11 build passed and the closure holds security-wrapper-netwatch, security-wrapper-sniffnet and security-wrapper-pkexec (`sw/bin` holds the plain package binaries, not the wrappers)
 
-### Phase 2 — Hugging Face cache to INLAND (outside the repo)
+#### 7. `programs.fuse`
+- Check: `nix eval --raw .#nixosConfigurations.nixos-btw.config.programs.fuse.enable`,
+  same on the baseline
+- [x] same value — 2026-11-29: `programs.fuse.enable` is `true` in the 26.11 evaluation
+  and `true` on the 26.05 baseline (rev 03d56c0); nothing to flag
 
-#### 6. Copy the cache
+#### 8. Version mentions in comments and docs
+- `CLAUDE.md` (NixOS version, nvidia `stable` note, inputs line), `README.md` line 3,
+  `home/default.nix` alias comment, `hosts/desktop/default.nix` Hyprland comments,
+  `modules/apps/video-editing.nix` blender comment — state the 26.11 facts measured in
+  step 3. State versions untouched.
+- Check: `grep -rnE "26\.05" --include=*.nix --include=*.md . | grep -v templates/ | grep -v PLAN.md`
+  lists only the two `stateVersion` lines and history comments that are still true
+- [x] holds — 2026-11-29: 7 lines left; the two `stateVersion` lines plus history
+  comments (flake.nix driver history, nvidia module Xid 69 note, stylix "restores the
+  26.05 behaviour", opencode "release-26.05 pin ships 1.15.10", junos-mcp setuptools note)
 
-- Ask the user first that no ML job of theirs is running.
-- `mountpoint -q /mnt/INLAND-500GB && df --output=avail -BG /mnt/INLAND-500GB | tail -1` (needs 60 G or more)
-- `rsync -aH --exclude='*.incomplete' --info=stats2 ~/.cache/huggingface/ /mnt/INLAND-500GB/llm/cache/huggingface/`
-  (the 115 dead fragments, 16.9 GB, stay behind; about 33 GB is copied)
-- Check: `[ "$(find ~/.cache/huggingface -not -name '*.incomplete' | wc -l)" = "$(find /mnt/INLAND-500GB/llm/cache/huggingface | wc -l)" ] && echo COUNT_OK`
-- Check: `rsync -anc --exclude='*.incomplete' --info=stats2 ~/.cache/huggingface/ /mnt/INLAND-500GB/llm/cache/huggingface/ | grep 'Number of regular files transferred'` (reads both copies; a few minutes)
-- [x] `COUNT_OK`, and the checksum run reports `Number of regular files transferred: 0` (416 = 416 entries; 36.75 GB copied)
-- Check: `[ "$(find -L ~/.cache/huggingface/hub -type l | wc -l)" = "$(find -L /mnt/INLAND-500GB/llm/cache/huggingface/hub -type l | wc -l)" ] && echo LINKS_OK`
-- [x] `LINKS_OK`, and the destination count is 0 (a higher count means a link points to an excluded fragment: stop and report) (source 0, destination 0)
+### Phase 4 — Validation
 
-#### 7. Switch the path and verify through the old location
+#### 9. `nix flake check`
+- Check: `nix flake check` exits 0 (log kept in `/tmp/opencode/upgrade2611/check.log`)
+- [x] passes — 2026-11-29: exit 0, "all checks passed" (first run exited 1 on the removed
+  `services.journald.extraConfig`, fixed in step 5b)
 
-- `mv ~/.cache/huggingface ~/.cache/huggingface.old && ln -s /mnt/INLAND-500GB/llm/cache/huggingface ~/.cache/huggingface` (a rename and a symlink; nothing deleted)
-- Check, in `/tmp/opencode/llm-tpl-test`:
-  `HF_HUB_OFFLINE=1 nix develop --command bash -c 'uv run python -c "import glob, huggingface_hub as h, safetensors as s; p = h.snapshot_download(\"unsloth/Qwen3-0.6B-unsloth-bnb-4bit\", local_files_only=True); print(p); f = s.safe_open(glob.glob(p + \"/*.safetensors\")[0], framework=\"pt\"); print(\"tensors\", len(f.keys()))"'`
-- [x] prints a snapshot path under `/home/nikos/.cache/huggingface/hub/` and a tensor count above 0 (see the build note: the printed path is the resolved INLAND one; `tensors 1230`, exit 0)
-- Check: `readlink -f /home/nikos/.cache/huggingface/hub/models--unsloth--Qwen3-0.6B-unsloth-bnb-4bit/snapshots/*/*.safetensors | head -1`
-- [x] starts with `/mnt/INLAND-500GB/llm/cache/huggingface/` (`…/hub/blobs/c7/c791637d…`)
-- Build note (2026-11-28): the first check does not print the `/home/nikos/...` path. `snapshot_download` resolves the cache dir with `Path.resolve()` (`huggingface_hub/file_download.py:999`, "make it unique"), so it prints `/mnt/INLAND-500GB/llm/cache/huggingface/hub/models--unsloth--.../snapshots/e86f528...`. That still proves the point: `HF_HOME` and `HF_HUB_CACHE` default to `~/.cache/huggingface`, no `HF_*` variable is set, and the library itself reports the real file on INLAND.
+#### 10. Build the new system
+- Check:
+  `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel -o /tmp/opencode/upgrade2611/result`
+- [x] builds without sudo; eval warnings in the log are read and answered — 2026-11-29: exit 0; the six warnings are answered in step 5c
+- Check: `nix store diff-closures /run/current-system <new store path> | head -80`
+- [x] summary of what changes is recorded for the user — 2026-11-29: kernel 6.18.65, systemd 262.2, glibc 2.44, Nix 2.35.6, polkit 128, Chromium 158, Docker 29.9, libvirt 12.8, NetworkManager 1.58, ollama 0.40
 
-#### 8. Delete the original cache — only after the user says so in chat
+#### 11. Review
+- Check: `reviewer` subagent on `git -C ~/.omni-nix diff --cached`
+- [x] findings fixed — 2026-11-29: verdict "ship"; unused `lib` argument removed from the nvidia module header; a second pass covered the step 5c hunks
 
-- STOP. Show the user the results of step 7 and ask.
-- `rm -rf ~/.cache/huggingface.old` (about 50 GB back on the root disk)
-- Check: `[ -L ~/.cache/huggingface ] && [ ! -e ~/.cache/huggingface.old ] && echo GONE`
-- [x] `GONE` (user said yes in chat; root disk 204G → 154G used)
-
-#### 9. Remove the throwaway project
-
-- `rm -rf /tmp/opencode/llm-tpl-test` (created by step 5)
-- Check: `[ ! -e /tmp/opencode/llm-tpl-test ] && echo GONE`
-- [x] `GONE`
-
-### Phase 3 — learning project skeleton (outside the repo)
-
-#### 10. Scaffold `~/github/projects/llm-lab` from the template
-
-- `mkdir -p ~/github/projects/llm-lab && cd ~/github/projects/llm-lab && git init -q && nix flake init -t ~/.omni-nix#llm`
-- `pyproject.toml`: `name = "llm-lab"`; then `nix develop --command uv lock` with the same pin check as step 3.
-- Check: `git -C ~/github/projects/llm-lab status --short`
-- [x] lists `flake.nix`, `flake.lock`, `.envrc`, `.gitignore`, `.python-version`, `pyproject.toml`, `uv.lock`, `justfile`, `README.md`, `scripts/` — status shows all ten; six pins identical to step 3; `uv lock` exit 0
-
-#### 11. Project `justfile`: mount guard and workflow recipes
-
-- `data_root := "/mnt/INLAND-500GB/llm"`.
-- Recipe `guard`: `mountpoint -q /mnt/INLAND-500GB` or print a refusal naming `data_root` and exit 1.
-- Working recipes: `sync`, `gpu-check`, `chat`, `tokens FILE…`.
-- Stubs `gen`, `tasks`, `score`, `train MODEL="qwen3-0.6b"`, `export`: print "not written yet — workflow step N, see /mnt/INLAND-500GB/llm/docs/AI-WORKFLOW_v1.md" and exit 1.
-- Every recipe that reads or writes data depends on `guard`.
-  - Build note (2026-11-28): `tokens FILE…` above is prose. just 1.51.0 rejects
-    the ellipsis (`unknown start of token '…'`); the recipe is `tokens +FILE`
-    (one or more files). Stubs carry `[no-exit-message]`, so they print only
-    their message. `chat` and `tokens` depend on `guard` (the tokenizer comes
-    from the cache on INLAND); the stubs touch nothing, so they do not.
-  - Build note (2026-11-28, review): `tokens` is a shebang recipe that runs
-    `uv run python scripts/02_count_tokens.py "$@"`, and the justfile sets
-    `positional-arguments`. The first form, `{{FILE}}`, split a path with a
-    space into two arguments; the step 14 edge probe found it. The same probe
-    (empty file, CRLF file, missing file, binary file) showed no other defect.
-- Check: `just --justfile ~/github/projects/llm-lab/justfile --list`
-- [x] lists all recipes — ten: guard, sync, gpu-check, chat, tokens, gen, tasks, score, train, export
-- Check: `just --justfile ~/github/projects/llm-lab/justfile gen; echo "exit=$?"`
-- [x] the stub message and `exit=1` — same for tasks, score, train, export
-
-#### 12. First two workflow scripts
-
-- `scripts/01_chat.py`: loads `unsloth/Qwen3-0.6B-unsloth-bnb-4bit` (cached) in 4-bit with transformers exactly as `evidence/llm-check/lora_step.py` does; applies the tokenizer's chat template to one prompt; generates at most 64 new tokens; prints the prompt, the answer, and prompt and answer token counts.
-- `scripts/02_count_tokens.py`: tokenizer only; for each file given prints lines, bytes, tokens, and how many times it fits in 16,384 tokens.
-- Check the kwarg names against the installed transformers 5.17.0 before writing (grep the venv sources; do not rely on memory).
-- Check: `cd ~/github/projects/llm-lab && HF_HUB_OFFLINE=1 nix develop --command bash -c 'uv sync && uv run python scripts/01_chat.py && uv run python scripts/02_count_tokens.py README.md flake.nix'`
-- [x] `01_chat.py` prints an answer and two token counts; `02_count_tokens.py` prints one line per file with a token count above 0 — exit 0; prompt 29 tokens, answer 19 new tokens; README.md 801, flake.nix 1142. `just chat` and `just tokens` also exit 0
-
-#### 13. Project README
-
-- Short: what the project is, the order of work (point to the workflow doc), how to run (`uv sync`, `just --list`).
-- `git -C ~/github/projects/llm-lab add -A` (no commit; that is the user's call)
-- Check: `git -C ~/github/projects/llm-lab status --short | wc -l`
-- [x] more than 0, and no `.venv/` in the list — 12 entries staged, 0 commits
-
-#### 14. Review
-
-- Run the `reviewer` subagent on `git -C ~/.omni-nix diff --cached` and fix what it finds.
-- Tick the boxes above, then set the Status line.
-- [x] review has no open findings
-
-Review note (build, 2026-11-28): the first `reviewer` run had no shell and
-  stopped early with two nits; both are fixed (`tokens` row in the project
-  README, `flake.lock` in the `DEV-ENVIRONMENTS.md` hints). Its missing checks
-  were run by hand: both working trees equal their indexes, `01_chat.py` loads
-  the checkpoint exactly like the evidence `lora_step.py`, and the stub numbers
-  equal the workflow doc's step headings. A hand-run edge probe (empty, CRLF,
-  spaces, missing and binary files) found one real bug, fixed in the justfile
-  (see the build note under step 11). A second `reviewer` run on the final
-  `01_chat.py`, `02_count_tokens.py`, `justfile` and README table returned
-  `OPEN: 0`. Nothing is committed in either repo.
-- Open observation for the user: the directory `~/.config/secrets` itself has
-  an mtime and ctime of 08:05:41 today, i.e. an entry was added or removed in
-  it then. None of its 15 entries has an mtime or ctime after 08:00, no editor
-  temp file is there now, and no command of this build names that path. The
-  cause was not determined; no secret content was read.
+#### 12. Stop and report
+- Incompatibility list (fixed / flagged), build result, what the switch will activate,
+      how to roll back. Ask for approval of `omni-apply` + reboot.
+- [ ] user decides
 
 ## Tests / verification
 
-- Tier: **evaluation only** (no sudo, no switch). The system build does not change; `templates.llm` is a flake output.
-- Per-step check commands are under each step. The decisive one is step 5: a project created with the documented command sees the GPU and compiles with Triton.
-- The cache move is proven by step 7: an offline model load through the old path, and `readlink -f` landing on INLAND.
+- No tests beyond the rebuild (repo rule). Proof = `nix flake check` + toplevel build.
+- After the user's switch and reboot: `nixos-version`, `journalctl -b -p err`,
+  `grep DynamicPowerManagement /proc/driver/nvidia/params` (expect 0),
+  dashboard "apply wallpaper" button (pkexec path), bar and lock screen come up.
 
 ## Out of scope
 
-- `HF_TOKEN` wiring, lm-eval, `xformers` kernels, the uv cache location, WD_BLACK.
-- Generator, tasks, scorer, training and export scripts (workflow steps 3–9).
-- Deleting the 115 `.incomplete` fragments as a separate act: they are not copied,
-  and they go with `~/.cache/huggingface.old` in step 8.
-- The Starship plan: its `omni-apply` is still pending and unaffected.
+- `templates/*/flake.nix` (separate flakes on `nixos-26.05`, own locks)
+- Dropping the Hyprland / opencode / matugen / davinci unstable overrides
+- The phantom-iowait and wallpaper-daemon items from earlier sessions
+- `omni-update` (moving every input) — this plan moves only what the release needs
 
 ## Risks / open questions
 
-- `nix flake lock` in the template fetches the current 26.05 tarball, which is newer than the repo's own nixpkgs rev. Step 5 tests whatever gets locked.
-- `uv lock` re-resolves. If any of the six pins in step 3 moved since 2026-11-28, stop and report.
-- When INLAND is not mounted, the `~/.cache/huggingface` symlink dangles. Hugging Face tools then fail instead of filling the root disk. That is the wanted failure, but any other program using the cache fails the same way.
-- The copy reads and writes about 33 GB, and the checksum pass reads both copies: expect several minutes.
-- `nix eval .#templates.llm.description` was not tried before. Fallback is in step 4.
-- The excluded fragments are gone with step 8. An interrupted download that is
-  resumed later (granite-4.2-8b, Qwen3-0.6B bf16, gemma-4-E4B) starts from zero.
-- Closed 2026-11-28: the project name is `llm-lab`; step 6 excludes `*.incomplete`.
+- home-manager and stylix track moving branches until `release-26.11` appears; `omni-update`
+  would pull new commits from them. Fix later by renaming the URLs (no lock churn beyond
+  that input).
+- The channel is hours old: some paths may be missing from the cache and build locally
+  (slower switch, same result).
+- A kernel change means the NVIDIA module is rebuilt and a reboot is required.
+- Refuted by step 1: generation 58 equals a build of HEAD, so the `Starship` and `LLM Setup`
+  commits are already running; the switch activates only the 26.11 changes.
+- velocity: lock pins `bd01df29`, the checkout is at `b7d01a5`. Not changed here; tell the
+  user.
+- Qt apps move from the legacy qtstyleplugins plugin to Qt's built-in GTK3 plugin (Home
+  Manager change of 2026-06); `"gtk2"` restores the old look.
+- `services.pipewire.jack.enable` is deprecated; left on until a removal is announced.
+- `home/artcraft/versions.json` is rewritten every 30 min by `artcraft-check.timer`; its unstaged
+  change is not part of this upgrade.
 
 ## After the plan (user)
 
-- Say which phase to run: `phase 0`, `phase 1` (steps 2–5), `phase 2` (steps 6–9, with a second OK before step 8), `phase 3` (steps 10–13). `all` runs them in order.
-- After the build: `cd ~/github/projects/llm-lab && direnv allow`, then start at workflow step 1.
-- Review and commit both repos when you are happy.
+1. `omni-apply` (= `sudo nixos-rebuild switch --flake ~/.omni-nix/#nixos-btw`), then reboot.
+2. Rollback: previous entry in the boot menu, or `sudo nixos-rebuild switch --rollback`.
+3. When `release-26.11` exists for home-manager and stylix: point both URLs at it and run
+   `nix flake lock`.

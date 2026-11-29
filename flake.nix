@@ -2,27 +2,20 @@
   description = "Omni-Nix: Unified Desktop Architecture";
 
   inputs = {
-    nixpkgs.url = "nixpkgs/nixos-26.05";
+    nixpkgs.url = "nixpkgs/nixos-26.11";
     # --- UNSTABLE ---
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
-    # --- NVIDIA DRIVER SOURCE PIN (2026-11-23) ---
-    # Sole source of the RTX 5080 driver expression in modules/nvidiagpu-compute.nix.
-    # 26.05 is frozen at 595.71.05. The previous pin (595.112.07, set 2026-11-08
-    # for recurring Xid 69) ran 15 clean days, then the 2026-11-23 boot
-    # black-screened with Xid 175 (GSP RPC timeout). 595.112.07 is the FINAL
-    # R595 point release, so the pin moved branches: R620 replaced R595 as the
-    # production branch on 2026-11-04, and this rev carries 620.73.04 (new GSP
-    # firmware build). Pinned to an exact rev — NOT a moving branch — so
-    # bumping it moves ONLY the driver.
     # nixpkgs-unstable above is deliberately left on its own (older, vetted)
     # lock: its consumers (matugen/opencode/davinci/hyprland — the compositor
     # + its portal ride the same lock, see hosts/desktop/default.nix) must
-    # not drift with a driver bump — the Nov-5 unstable broke davinci's zip
-    # hash (Blackmagic CDN rotation; see the overlay in
-    # modules/apps/video-editing.nix).
-    # TODO(26.11): verify release-26.11's driver ≥ 620, then delete this
-    # input and the override in nvidiagpu-compute.nix together.
-    nixpkgs-nvidia.url = "github:NixOS/nixpkgs/b723e5d671e99c27ec7d980c3e1766256d7c0f42";
+    # not drift when another input moves — the Nov-5 unstable broke davinci's
+    # zip hash (Blackmagic CDN rotation; see modules/apps/video-editing.nix).
+    #
+    # GPU driver: no pin any more. 26.05 was frozen at 595.71.05, so until
+    # 2026-11-29 a `nixpkgs-nvidia` rev pin fed the driver (620.73.04 since
+    # 2026-11-23). 26.11 ships 620.73.04 as its production driver, so the
+    # driver comes straight from the channel — history in
+    # modules/nvidiagpu-compute.nix.
     # --- DAVINCI RESOLVE SOURCE PIN (2026-11-08) ---
     # Sole source of davinci-resolve in modules/apps/video-editing.nix.
     # The shared nixpkgs-unstable lock above (matugen/opencode/davinci/hyprland) is
@@ -36,20 +29,23 @@
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
 
     # --- HOME MANAGER ---
+    # No release-26.11 branch yet (2026-11-29); master tracks the new stable.
+    # Switch the URL to release-26.11 once it exists.
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # --- STYLIX ---
+    # Same as home-manager: no release-26.11 branch yet (2026-11-29).
     stylix = {
-      url = "github:nix-community/stylix/release-26.05";
+      url = "github:nix-community/stylix/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # -- NIXVIM --
     nixvim = {
-      url = "github:nix-community/nixvim/main"; # Using main for 26.05 compatibility
+      url = "github:nix-community/nixvim/main"; # main (release-version check is disabled in modules/apps/nixvim/default.nix)
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

@@ -3,6 +3,7 @@
 {
   # ── 1. The Pointer Engine (The "Source of Truth") ──────────────────────────
   home.pointerCursor = {
+    enable = true; # explicit: inferring it from the block is deprecated in HM
     gtk.enable = true;
     x11.enable = true;
     package = pkgs.bibata-cursors;
@@ -48,8 +49,10 @@
   # turns every target off; this HM-level config would just restate it.
   qt = {
     enable = true;
-    # Tells Stylix that your custom GTK-engine mapping wins!
-    platformTheme.name = lib.mkForce "gtk";
+    # Tells Stylix that your custom GTK-engine mapping wins! `gtk3` is Qt's
+    # built-in GTK platform theme; `gtk` is Home Manager's deprecated name for
+    # it (the legacy qtstyleplugins look is `gtk2` since 2026-06).
+    platformTheme.name = lib.mkForce "gtk3";
     # Tells Stylix that your explicit Adwaita style wins!
     style.name = lib.mkForce "adwaita-dark";
   };

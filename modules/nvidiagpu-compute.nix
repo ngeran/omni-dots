@@ -7,9 +7,8 @@
 #
 # The 5080 (Blackwell GB203) needs driver >= 570 with OPEN kernel modules —
 # proprietary modules have NO Blackwell support at all (not just "not recommended").
-# The driver comes from the pinned `nixpkgs-nvidia` input (see flake.nix and
-# the DRIVER SOURCE OVERRIDE note at hardware.nvidia.package) — still no beta
-# driver needed.
+# The driver is the channel's production branch (26.11 ships 620.73.04) — no
+# beta driver needed.
 # Don't hardcode the exact version here; verify what's actually resolved with:
 #   nix eval --raw .#nixosConfigurations.<host>.config.hardware.nvidia.package.version
 #
@@ -26,7 +25,7 @@
 #     omni-apply && systemctl reboot
 # (If the graphical session is unusable, run omni-apply from a TTY: Ctrl+Alt+F2.)
 # =========================================================================
-{ config, lib, pkgs, inputs, ... }:
+{ config, pkgs, ... }:
 
 {
   # =========================================================================
@@ -66,48 +65,39 @@
     # Match the driver to the running kernel (boot.kernelPackages = pkgs.linuxPackages —
     # the channel default; see the KERNEL block in hosts/desktop/default.nix for why).
     #
-    # --- DRIVER SOURCE OVERRIDE (added 2026-11-08, Xid 69 mitigation) ---
-    # 26.05 is frozen at driver 595.71.05. Hyprland kept dying with NVRM Xid 69
-    # (GPU channel error on the compositor's channel; identical coredumps
-    # 2026-11-03 and 2026-11-08, mouse-stutter prodrome each time). Fix:
-    # production driver from the pinned `nixpkgs-nvidia` input. See the
-    # input's comment in flake.nix for why it is a dedicated rev pin
-    # instead of nixpkgs-unstable.
+    # The channel's production driver, no override. 26.11 ships 620.73.04 — the
+    # same release this machine ran from a pinned `nixpkgs-nvidia` input between
+    # 2026-11-23 and 2026-11-29, so the 26.11 upgrade deleted the pin and the
+    # override together (see flake.nix).
     #
-    # BUMPED 2026-11-23: after 15 clean days on 595.112.07, the morning boot
-    # black-screened with Xid 175 (10s GSP RPC timeout → Xid 154 "GPU Reset
-    # Required" → Hyprland SIGABRT in initEGL → black screen WITH signal; full
-    # story in that boot's journal / coredumpctl). 595.112.07 is the FINAL
-    # R595 point release, so the pin moved branches: this rev now carries
-    # R620 production 620.73.04 (R620 replaced R595 as production on
-    # 2026-11-04; new GSP firmware build). Xid history on this card —
-    # 154 (Jul, RTD3) → 79 (Aug, bus) → 69 (Nov, 595.71.05) → 175 (Nov,
-    # 595.112.07) — says each driver hop reshuffles the failure mode; R620
-    # is the one lever left.
+    # History, in case the card acts up again. Xid 69 (GPU channel error on the
+    # compositor's channel; identical Hyprland coredumps 2026-11-03 and
+    # 2026-11-08, mouse-stutter prodrome each time) hit on 26.05's frozen
+    # 595.71.05. A pin of 595.112.07 (2026-11-08) ran 15 clean days, then the
+    # 2026-11-23 boot black-screened with Xid 175 (10s GSP RPC timeout → Xid 154
+    # "GPU Reset Required" → Hyprland SIGABRT in initEGL → black screen WITH
+    # signal; full story in that boot's journal / coredumpctl). 595.112.07 is
+    # the FINAL R595 point release, so the pin moved to R620 production
+    # 620.73.04 (R620 replaced R595 as production on 2026-11-04; new GSP
+    # firmware build). Xid history on this card — 154 (Jul, RTD3) → 79 (Aug,
+    # bus) → 69 (Nov, 595.71.05) → 175 (Nov, 595.112.07) — says each driver hop
+    # reshuffles the failure mode; R620 is the one lever left.
     #
-    # Why this shape and not a plain nixpkgs overlay: the kernel package set
-    # re-instantiates nvidia-x11 FROM SOURCE in its own scope (linux-kernels.nix:
-    # `nvidiaPackages = dontRecurseIntoAttrs (lib.makeExtensible (_: callPackage
+    # If a newer driver is ever needed before the channel has it: the kernel
+    # package set re-instantiates nvidia-x11 FROM SOURCE in its own scope
+    # (linux-kernels.nix: `nvidiaPackages = dontRecurseIntoAttrs (lib.makeExtensible (_: callPackage
     # ../os-specific/linux/nvidia-x11 { }))`), so overriding top-level
     # pkgs.nvidiaPackages never reaches boot.kernelPackages.nvidiaPackages. And a
     # prebuilt unstable package would carry unstable's kernel vermagic and fail
-    # to load on our 6.18. Instantiating unstable's expression via the kernel
-    # set's OWN callPackage (same primitive nixpkgs uses internally) rebuilds
-    # the module against the running kernel. Note: wrapping this in
-    # `boot.kernelPackages.extend` was tried and failed empirically with
-    # "attribute 'stable' missing" — avoid re-introducing it.
+    # to load on our kernel. What worked: a second flake input pinned to an
+    # exact rev, instantiated via the kernel set's OWN callPackage —
+    #     package = (config.boot.kernelPackages.callPackage
+    #       (inputs.<pin> + "/pkgs/os-specific/linux/nvidia-x11") { }).stable;
+    # Wrapping that in `boot.kernelPackages.extend` was tried and failed
+    # empirically with "attribute 'stable' missing" — avoid re-introducing it.
     # `hardware.nvidia.open = true` below makes the NixOS module load
-    # `package.open`, which the pinned rev's generic.nix provides automatically.
-    #
-    # TODO(26.11): when inputs move to release-26.11 (carries ≥ 620.73.04),
-    # delete this override AND the `nixpkgs-nvidia` input (remove the input
-    # from flake.nix, then run a bare `nix flake lock` to drop the lock node),
-    # and restore plain:
-    #     package = config.boot.kernelPackages.nvidiaPackages.stable;
-    package =
-      (config.boot.kernelPackages.callPackage
-        (inputs.nixpkgs-nvidia + "/pkgs/os-specific/linux/nvidia-x11")
-        { }).stable;
+    # `package.open`, built by the same expression.
+    package = config.boot.kernelPackages.nvidiaPackages.stable;
     modesetting.enable = true;     # REQUIRED for Wayland compositors
     open = true;                   # MANDATORY on Blackwell — proprietary modules do not
                                     # support GB20x at all. Do NOT flip this to false to
@@ -137,8 +127,8 @@
   # Verify after rebuild:  cat /sys/module/nvidia/parameters/NVreg_DynamicPowerManagement
   # (expect 0x00 / "disabled"). NOTE (driver 595): that sysfs path no longer
   # exists — the authoritative read is now:  grep DynamicPowerManagement
-  # /proc/driver/nvidia/params  (confirmed "0" on 2026-08-17). Unverified on
-  # driver 620 — recheck after the 2026-11-23 R620 switch+reboot.
+  # /proc/driver/nvidia/params  (confirmed "0" on 2026-08-17, and again "0" on
+  # driver 620.73.04 on 2026-11-26). Recheck after every driver change.
   #
   # RECURRENCE 2026-08-17 — twice in one day, and the second one was CAUGHT
   # by the journald SyncIntervalSec=15s hardening (core/default.nix):

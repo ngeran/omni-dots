@@ -101,9 +101,9 @@
   # freeze and the journal just stopped, with none of the final kernel/NVIDIA
   # error lines that would have named the culprit. Syncing every 15 s bounds
   # the evidence loss to ~15 s. Cost: one tiny fsync on the NVMe every 15 s.
-  services.journald.extraConfig = ''
-    SyncIntervalSec=15s
-  '';
+  # (26.11 removed `services.journald.extraConfig`; the key now goes through
+  # `settings.Journal` and lands as the same journald.conf line.)
+  services.journald.settings.Journal.SyncIntervalSec = "15s";
 
   # =========================================================================
   # Performance + stability (desktop, always-on-AC)

@@ -1,6 +1,6 @@
 # 🪐 Omni-Nix Flake Architecture
 
-A declarative NixOS + Home Manager flake for the **`nixos-btw`** machine (x86_64-linux, NixOS 26.05, AMD Ryzen CPU + NVIDIA RTX 5080 desktop). It installs the OS, packages, services, and **ingests application configs** — and backs up to GitHub.
+A declarative NixOS + Home Manager flake for the **`nixos-btw`** machine (x86_64-linux, NixOS 26.11, AMD Ryzen CPU + NVIDIA RTX 5080 desktop). It installs the OS, packages, services, and **ingests application configs** — and backs up to GitHub.
 
 ## Documentation
 

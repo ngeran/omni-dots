@@ -82,6 +82,13 @@ in {
   # to land (the button itself can't bootstrap the rule). polkitd watches the
   # rules directory and reloads on activation, so it's live immediately after.
   # =========================================================================
+  # NixOS 26.11 made the setuid pkexec wrapper opt-in
+  # (`security.polkit.enablePkexecWrapper`, default false). Without this line
+  # the rule below authorizes a pkexec that cannot escalate, and the
+  # dashboard's APPLY WALLPAPER button fails after the 26.11 upgrade. It
+  # restores the 26.05 behaviour (the wrapper was always enabled there).
+  security.polkit.enablePkexecWrapper = true;
+
   security.polkit.extraConfig = ''
     polkit.addRule(function(action, subject) {
       var prog = action.lookup("program");

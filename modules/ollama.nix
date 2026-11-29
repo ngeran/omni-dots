@@ -29,8 +29,9 @@
 
     # --- Model storage lives on INLAND, not the root SSD -------------------
     # A 32B quant is ~20 GB of blobs; /var/lib (root nvme) shouldn't carry that.
-    # The module auto-adds this path to the unit's ReadWritePaths.
-    models = "/mnt/INLAND-500GB/ollama/models";
+    # The service always gets this directory writable (26.11 renamed the
+    # option from `models` to `modelsDir`).
+    modelsDir = "/mnt/INLAND-500GB/ollama/models";
 
     # --- Static user — REQUIRED for the custom models path ------------------
     # Upstream runs the daemon as a DynamicUser (transient UID from the
