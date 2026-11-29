@@ -1,7 +1,7 @@
 # PLAN — NixOS 26.05 → 26.11 upgrade (`nixos-btw`)
 
-Status: **built and reviewed (2026-11-29)** — steps 1–11 done; waiting for the user's decision on
-`omni-apply` + reboot. Nothing switched.
+Status: **applied and running (2026-11-29)** — the user ran `omni-apply` and rebooted;
+`nixos-version` is 26.11.20261129.113c616 on kernel 6.18.65, no failed units.
 Date: 2026-11-29
 Session scope: move the inputs to 26.11, delete the driver override 26.11 makes redundant,
 fix what the release notes break, prove the system builds. **No `switch`, no reboot** — the
@@ -63,7 +63,8 @@ Facts verified on 2026-11-29 on this machine:
     `nix flake check` failed on it (step 5b).
   - `programs.hyprland` enables `security.rtkit` by default — already on (`modules/audio.nix`).
   - Portals are found via `XDG_DATA_DIRS` — config uses `xdg.portal.extraPortals` (fine).
-  - `qt.platformTheme` drops `gtk2` — config uses `qt.platformTheme.name = "gtk"` (fine).
+  - `qt.platformTheme` drops `gtk2` — config used `qt.platformTheme.name = "gtk"`;
+    Home Manager now deprecates that name, so step 5c moved it to `"gtk3"` (same plugin).
   - Removed and not used here: `systemd.user.extraConfig`,
     `security.unprivilegedUsernsClone`, `lib.nixosSystem` `extraArgs`/`check`.
   - Informational: systemd-boot entries are renamed (old ones keep working as rollback);
@@ -232,7 +233,7 @@ Facts verified on 2026-11-29 on this machine:
 #### 12. Stop and report
 - Incompatibility list (fixed / flagged), build result, what the switch will activate,
       how to roll back. Ask for approval of `omni-apply` + reboot.
-- [ ] user decides
+- [x] user decides — 2026-11-29: applied (`omni-apply` + reboot); health check clean
 
 ## Tests / verification
 
