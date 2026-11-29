@@ -12,6 +12,10 @@
 # mddog refuses to start inside them — `glow` (essentials.nix) is the fallback
 # there. Config, when wanted, is ~/.config/mddog/config.toml; left unmanaged on
 # purpose (the defaults are in use).
+#
+# A newer release shows up as an UPDATE BY HAND row in the SOFTWARE bar popup
+# (plugin nikos.artcraft; home/artcraft/versions.json, kind "flake"): bump the
+# tag in flake.nix, build, then omni-apply.
 { inputs, pkgs, ... }:
 
 let
@@ -28,8 +32,20 @@ let
   # where the test looks keeps the rest of the suite running. Delete this
   # override once upstream adds procps to its own check inputs (a duplicate
   # entry is harmless).
+  #
+  # v1.6.0 adds a_pipe_path_sends_no_resume_report (tests/help.rs), which
+  # spawns a hardcoded /bin/bash for a process substitution. NixOS has no
+  # /bin/bash (only /bin/sh), so the spawn fails before the test asserts
+  # anything — it cannot pass here at all. Skipped exactly the way upstream's
+  # own checkFlags skip its macOS-only tests (--skip=<name>, with the reason).
+  # When bumping: build first; if a new test fails for a NixOS-only reason, add
+  # a skip with its reason here (or report it upstream).
   mddog = mddogPkg.overrideAttrs (old: {
     nativeCheckInputs = (old.nativeCheckInputs or [ ]) ++ [ pkgs.procps ];
+    checkFlags = (old.checkFlags or [ ]) ++ [
+      # Spawns a hardcoded /bin/bash, which NixOS does not have.
+      "--skip=a_pipe_path_sends_no_resume_report"
+    ];
   });
 in
 {

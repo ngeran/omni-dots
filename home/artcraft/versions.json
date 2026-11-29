@@ -19,5 +19,11 @@
     "version": "0.22.0",
     "url": "https://github.com/storytold/pdfcraft/releases/download/v0.22.0/pdfcraft-0.22.0-linux-x86_64.AppImage",
     "hash": "sha256-dx9hsHqvjMF+c8sfk/vohSbyewqoL/MtBxDiw3X0kkg="
+  },
+  "mddog": {
+    "displayName": "mddog",
+    "repo": "qu8n/mddog",
+    "kind": "flake",
+    "bin": "mdd"
   }
 }

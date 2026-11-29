@@ -71,14 +71,12 @@
     # committed Cargo.lock), pinned to a release tag like netwatch: the project
     # is weeks old and already shipped a breaking release, so its version moves
     # only when this tag does (`omni-update` leaves it alone). Its Linux build
-    # needs one test-deps override — see modules/apps/mddog.nix.
-    # Pinned to v1.5.0, not v1.6.0: the newer tag adds a test that hardcodes
-    # /bin/bash, which NixOS does not have — it cannot pass here. Bump the tag
-    # together with a skip for `a_pipe_path_sends_no_resume_report` (the way
-    # upstream's own checkFlags skip its macOS-only tests), or once upstream
-    # drops the hardcoded path.
+    # needs two test overrides — see modules/apps/mddog.nix. The SOFTWARE bar
+    # popup (plugin nikos.artcraft) reports a newer release
+    # (home/artcraft/versions.json, kind "flake"): to take it, bump THIS tag,
+    # build, then omni-apply.
     mddog = {
-      url = "github:qu8n/mddog/v1.5.0";
+      url = "github:qu8n/mddog/v1.6.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

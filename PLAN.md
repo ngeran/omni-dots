@@ -1,235 +1,378 @@
-# PLAN — Add mddog and glow, two Markdown viewers (`nixos-btw`)
+# PLAN — mddog in the ARTCRAFT popup (check-only row) + bump to v1.6.0 (`nixos-btw`)
 
-Status: **built and verified (2026-11-29)** — steps 1–10 hold; the config is committed and pushed (`d0851b1`); step 11 waits for the user's `omni-apply`. No `switch` by this session.
+Status: **built and verified (2026-11-29)** — steps 1–12 done; step 13 (`omni-apply`) and the
+commits stay with the user. A follow-up was requested during the session (generic pill icon +
+sections in the popup): see "Follow-up" at the end of this file.
 Date: 2026-11-29
-Session scope: add `mddog` (upstream flake, tag-pinned, with the procps test override) and
-`glow` (channel) to the home packages and prove the system builds. **No `switch`** — the user
-runs `omni-apply`. Replaces the finished 26.11 upgrade plan (kept in git at `12c9c7b`).
+Session scope: one session — Nix side (omni-nix), plugin side (`~/.config/quickshell`, a
+separate repo), gates on both, evidence. `omni-apply` and the commits stay with the user.
 
 ## Goal
 
-`mdd` and `glow` are installed declaratively and survive rebuilds, with nothing else on the
-system moving.
+The ARTCRAFT bar popup reports a new mddog release next to the three ArtCraft apps — same
+badge, same notification — as a CHECK-ONLY row (no UPDATE button: bumping mddog is a flake
+edit + rebuild, not a download); and the installed mddog moves from v1.5.0 to v1.6.0.
 
 ## Acceptance criteria
 
-- [x] `mddog` is a flake input pinned to a release tag and follows the system nixpkgs;
-      `flake.lock` gains only that node and its darwin nixpkgs — no other input moves. The tag
-      is `v1.5.0` by the fallback rule (v1.6.0 adds a test that hardcodes `/bin/bash`) —
-      2026-11-29: step 2 (39 additions, 0 deletions against `12c9c7b`)
-- [x] `nix flake check` passes and the system toplevel builds without sudo — 2026-11-29:
-      steps 6 and 7
-- [x] the built `mdd` passed upstream's whole test suite inside the Nix build (the override
-      puts `ps` in the sandbox) and prints `mdd 1.5.0` — 2026-11-29: step 8 (519 passed, 0 failed)
-- [x] the built `mdd` renders a Markdown file headlessly (manifest + PNG tiles, empty stderr)
-      — 2026-11-29: step 8
-- [x] `glow` 3.0.0 is in the built home profile — 2026-11-29: `/etc/profiles/per-user/nikos/bin/glow`
-- [x] the build log has no new `evaluation warning:` line; a closure diff against the
-      baseline (`nix path-info -r` + `comm`) adds only mddog, glow and the rebuilt system
-      paths — 2026-11-29: 0 lines; 2455 → 2459 paths (step 9)
-- [x] `reviewer` subagent run on the staged diff; findings fixed — 2026-11-29: step 10, two
-      passes; no blockers, two prose nits fixed
+- [x] A1 `status.json` gets a 4th row `mddog / qu8n/mddog` with `kind: "flake"` and a correct
+      installed / latest / state (after the bump: `1.6.0` / `1.6.0` / `current`). The three
+      ArtCraft rows keep their data and gain `kind: "appimage"`.
+      — 2026-11-29: from source with the activated mdd 1.5.0 → mddog row
+      `["flake","1.5.0","1.6.0","outdated"]`, the three apps `kind: "appimage"` with
+      unchanged data (`/tmp/opencode/artcraft-mddog/script-test.log`); the BUILT wrapper with
+      the result profile first on PATH → `["flake","1.6.0","1.6.0","current"]`. The real
+      `~/.local/state/artcraft/status.json` gets the row at step 13 — until then the OLD
+      activated script (versions.json is read from the repo at runtime) reports mddog as
+      `waiting`: not counted, no notification.
+- [x] A2 The popup shows the row as CURRENT | NEW | `UPDATE BY HAND` when outdated, with no
+      UPDATE / RETRY button; the summary reads `N UPDATE(S) AVAILABLE`; the pill counts it.
+      — 2026-11-29: `tools/lint-qml plugins` exit 0 (a positive control showed the linter
+      does catch a bogus property in this file); unit tests 11 passed; bar restarted
+      10:23:55 — journal has no artcraft line and no load failure. The look itself: the
+      user's eyes (step 13).
+- [x] A3 UPDATE ALL stays disabled while mddog is the only outdated row, and `artcraft-upgrade`
+      never takes a flake row as a target.
+      — 2026-11-29: `artcraft-upgrade` (source and built) with only mddog outdated → no
+      target, exit 0; named `artcraft-upgrade mddog` → `==> mddog is flake-pinned: bump its
+      tag in flake.nix, then omni-apply` (script-test-run3.log).
+- [x] A4 If `mdd` is not installed: no row, no error (the check still succeeds).
+      — 2026-11-29: PATH without mdd → `artcraft-check: mddog: 'mdd' is not installed,
+      skipping`, `0 update(s) available`, exit 0, 3 rows (script-test-run2.log).
+- [x] A5 Gates: `nix flake check` + toplevel build exit 0 (the build runs shellcheck through
+      `writeShellApplication`); `tools/run-unit-tests` OK; `tools/check-all` red ONLY at the
+      pre-existing loadability stage with the same 5 findings as the baseline log.
+      — 2026-11-29: `nix flake check` all checks passed (0 evaluation warnings); toplevel
+      build exit 0 → `/nix/store/wjzngj8h5q0xnv6mn5rvlidzm6xav38a-…` (build-2.log), both
+      script derivations reference shellcheck; `tools/run-unit-tests` OK (43 suites);
+      `tools/check-all` → the same 5 loadability findings as the baseline, nothing else.
+- [ ] A6 After omni-apply: the real `status.json` has the row; the bar journal shows no new
+      WARN/ERROR; `mdd --version` → `mdd 1.6.0`; the built mddog passed upstream's suite
+      (0 failed).
+      Known already: the built mddog 1.6.0 suite ran 548 passed / 0 failed / 5 filtered;
+      `<result>/etc/profiles/per-user/nikos/bin/mdd --version` → `mdd 1.6.0`.
 
 ## Files to touch
 
 | File | Change |
 | --- | --- |
-| `flake.nix` | new `mddog` input: `github:qu8n/mddog/v1.5.0`, `inputs.nixpkgs.follows = "nixpkgs"` |
-| `flake.lock` | written by `nix flake lock` only (adds the `mddog` node) |
-| `modules/apps/mddog.nix` | new home module: upstream `default` package + the procps override |
-| `home/default.nix` | import `../modules/apps/mddog.nix` |
-| `modules/apps/essentials.nix` | `glow` in the CLI group |
-| `CLAUDE.md` | `mddog.nix` in the home-module list (doc sync) |
+| `~/.omni-nix/home/artcraft/versions.json` | add the `mddog` entry: `displayName`, `repo`, `"kind": "flake"`, `"bin": "mdd"` (no version/url/hash → never built here) |
+| `~/.omni-nix/home/artcraft/scripts/artcraft-check.sh` | row `kind`; flake rows read the ACTIVATED `<bin> --version`; skip without error while not installed; `kind` in every row |
+| `~/.omni-nix/home/artcraft/scripts/artcraft-upgrade.sh` | target selection drops flake rows |
+| `~/.omni-nix/home/artcraft/default.nix` | header comment only (document the flake row kind) |
+| `~/.omni-nix/flake.nix` | mddog tag v1.5.0 → v1.6.0; comment |
+| `~/.omni-nix/flake.lock` | `nix flake lock` (mddog node only) |
+| `~/.omni-nix/modules/apps/mddog.nix` | second test override (`--skip=a_pipe_path_sends_no_resume_report`) + comment |
+| `~/.omni-nix/CLAUDE.md` | line 33: "one test-deps override" → "two test overrides" |
+| `~/.config/quickshell/plugins/nikos.artcraft/lib/artcraft.mjs` | `kind` on normalized rows, `canUpgrade()`, `rowState` → `"manual"` for outdated flake rows |
+| `…/nikos.artcraft/lib/artcraft.test.mjs` | unit tests for the above |
+| `…/nikos.artcraft/ArtcraftPanel.qml` | `upgradable` list, UPDATE BY HAND / CHECK FAILED labels, NEW colour, footer text, UPDATE ALL enabled rule |
+| `…/nikos.artcraft/manifest.json` | description only |
+| `~/.config/quickshell/bar/CLAUDE.md` | ArtCraft bullet mentions the mddog row |
+| `~/.omni-nix/PLAN.md` | this file |
 
 ## Context
 
-Facts verified on 2026-11-29 on this machine:
-
-- mddog (qu8n/mddog, MIT, Rust) renders Markdown as a real page in the terminal through the
-  kitty graphics protocol; Ghostty 1.4.0 is the terminal here. It refuses to start inside tmux
-  or zellij, which is what `glow` covers (styled text, works anywhere).
-- Upstream tags: `v1.6.0` → commit `613da6d3`. The local clone (`~/github/3rdparty/mddog`)
-  sits at `v1.5.0`. mddog is not in nixpkgs.
-- The documented install (`nix profile add github:qu8n/mddog`) fails on Linux, at 1.5.0 and at
-  1.6.0 alike, only in `checkPhase`: 340 + 1 / 358 + 1 tests, the one failure is
-  `viewer::link::tests::the_open_command_leads_its_own_process_group`, which runs `ps`; the
-  build sandbox has no procps. Upstream's flake has no Nix CI (the author builds on macOS).
-- With `pkgs.procps` added to `nativeCheckInputs`, 1.5.0 builds and every test passes. The
-  user ran that binary in Ghostty — "worked". That store path
-  (`f2yybvs435g3isznc57mbcjsi3gwzfnm-mddog-1.5.0`) has no GC root; the switch replaces it.
-- 1.6.0 is a different story: with the same override it compiles on 26.11 and passes 471
-  tests, but its new `a_pipe_path_sends_no_resume_report` (tests/help.rs:1239) launches a
-  hardcoded `/bin/bash` for a process substitution. This machine's `/bin` holds only `sh`,
-  like every NixOS system, so that test cannot pass here at all — sandbox or not.
-- `--headless <cols> FILE` is a host-integration mode: it writes PNG tiles to a private temp
-  dir, prints one JSON manifest line, then waits for the file to change and exits on SIGTERM.
-  It is how the build is verified here; the interactive viewer needs the user's eyes.
-- `glow` 3.0.0 is in the locked nixpkgs (`113c6169`). Neither tool is referenced in the repo.
-- Repo rules that bind this change: ONE nixpkgs (every input follows it); a flake-backed app
-  gets its own module (`netwatch.nix`, `claude.nix`); a plain CLI tool goes in
-  `essentials.nix`; `git add` before any check.
+- ARTCRAFT popup = Quickshell plugin `nikos.artcraft` (the only copy lives in
+  `~/.config/quickshell/plugins/`, the repo's own dir — edits are live, the bar hot-reloads on
+  every save). Its service runs `artcraft-check` (boot, every 6 h, on open when stale) and
+  watches `$XDG_STATE_HOME/artcraft/status.json`. `artcraft-check` is packaged from
+  `home/artcraft/scripts/artcraft-check.sh` by `home/artcraft/default.nix`
+  (`writeShellApplication`, so the toplevel build runs shellcheck on it).
+- mddog is pinned as a flake input (`github:qu8n/mddog/v1.5.0`), consumed by
+  `modules/apps/mddog.nix`. Its releases carry only `mdd-<os>-<arch>.tar.gz` assets, no
+  AppImage — so the existing `releases?per_page=1` query yields `1.6.0` the same way it does
+  for the ArtCraft apps, but nothing can be downloaded. Hence: check-only.
+- "Installed" for a flake row = what the ACTIVATED binary prints (`mdd --version` →
+  `mdd 1.5.0`; the version is the last word). `installed.json` only lists apps this module
+  builds, so it cannot answer for mddog.
+- `artcraft-upgrade` picks its targets from `status.outdated`; without a filter it would try
+  to download a nonexistent AppImage for mddog and then rebuild the system.
+- v1.6.0's test suite adds `a_pipe_path_sends_no_resume_report` (tests/help.rs), which spawns
+  a hardcoded `/bin/bash` — NixOS has only `/bin/sh`, so the spawn fails before the test can
+  assert. Upstream's own `checkFlags` skip four macOS-only tests with `--skip=<name>`; a fifth
+  skip is the consistent fix. With it: 470 passed / 0 failed / 5 filtered expected.
+- Baseline `tools/check-all` BEFORE any edit (log
+  `/tmp/opencode/artcraft-mddog-checkall-baseline.log`, exit 1): red only at `QML loadability
+  (fatal subset)` with 5 pre-existing findings (`Ui/PluginPopup.qml:66:13` + `67:13`,
+  `Ui/QsPanel.qml:26:13`, `components/TrayCard.qml:32:13` + `33:13`, all "Could not find
+  property top/bottom"). Every other stage OK (43 unit-test suites).
+- Current system: `/run/current-system` =
+  `/nix/store/7fcghl9ychlz5kb22bhxncfp78klbggj-nixos-system-nixos-btw-26.11.20261129.113c616`
+  (mddog 1.5.0). `~/.omni-nix` HEAD 406e869, `~/.config/quickshell` HEAD 11e9531, both clean.
+- Shell tool quirk: commands containing `{` or `}` are rejected by the command scanner →
+  jq object construction goes in script files, not inline.
+- `notify-send` and `shellcheck` are not on the session PATH; the BUILT `artcraft-check`
+  wrapper prepends libnotify, so running the built wrapper sends a real notification whenever
+  the count changes → run it against a pre-seeded temp `status.json` (`{"count":1}`), or run
+  the script SOURCE under the session PATH.
 
 ## Decision log
 
-- 2026-11-29, user: asked for a good open-source Markdown viewer, tried the built mddog
-  ("worked"), then: "I trust your judgment and recommmendation proceed with what is best for
-  my system".
-- 2026-11-29, build: v1.6.0 fails one test that needs `/bin/bash` → the fallback rule below
-  applies; pin `v1.5.0`. Upgrading later = the tag + one more `--skip` (or an upstream fix).
-- 2026-11-29, user: committed and pushed `d0851b1` themselves, mid-rebuild — no commit
-      authored by this session. `omni-apply` not run at the time of writing.
+- "the .config/quickshell we have a the fucntionality to check for updated on ARTCRAFT so we
+  cab be up to date can we add the mmdog in the same popup ?" — the request.
+- Plan presented with two questions ("Shall I proceed? And do you want the 1.6.0 bump
+  included?"). Answer: "yes bump to 1.6.0 - In your expert opinion what is the best way to
+  keep up with the mddog updates ?  be honest but also creative" → proceed with the check-only
+  row AND bump the pin to v1.6.0; the keep-up question gets answered in the final report.
 
 ## Locked decisions
 
-| Decision | Choice |
-| --- | --- |
-| mddog source | upstream flake, `github:qu8n/mddog/v1.5.0`; follows the system nixpkgs (one-nixpkgs rule, like netwatch) |
-| why a tag | five-week-old project, one maintainer, a breaking release already — the version moves only when the tag does |
-| the `ps` test | `overrideAttrs` adds `pkgs.procps` to `nativeCheckInputs`; the tests keep running (`doCheck = false` rejected) |
-| fallback | if 1.6.0 fails for any other reason: pin `v1.5.0`, the revision the user tested — **applied 2026-11-29** (`/bin/bash` test) |
-| where | home packages — new `modules/apps/mddog.nix`; `glow` in `essentials.nix` |
-| mddog config | none; defaults are what the user tested, `~/.config/mddog` stays unmanaged |
-| `switch` | not run by this session; the user runs `omni-apply` |
+| Decision | Value | Why |
+| --- | --- | --- |
+| Row kind | `kind: "appimage"` (default) / `"flake"` in versions.json + every status row | one status shape, two behaviours; old rows without `kind` stay appimage |
+| Installed version of a flake row | last word of `<bin> --version` | the activated binary is the truth, as `installed.json` is for the AppImages |
+| Not installed | `continue` — no row, no error | mddog must not break the check on a machine without it |
+| UPDATE for mddog | out of scope (check-only) | a bump rewrites flake.nix + relocks + rebuilds; a failed build would leave the checkout bumped but broken. Offered as a follow-up (`mddog-bump` canary) |
+| Plugin / popup name | stays ARTCRAFT | renaming is unrelated churn |
+| v1.6.0 bump | tag `github:qu8n/mddog/v1.6.0` + `--skip=a_pipe_path_sends_no_resume_report` | user-approved; same form as upstream's own skips |
+| Release URL for mddog | `""` (no AppImage) | the popup only shows it for downloads; fine for a check-only row |
 
 ## Conventions
 
-- The flake reads the git index: `git -C ~/.omni-nix add` before any check. Never `switch`.
-- Evaluation check without sudo:
-  `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel`.
-  Build links go to `/tmp/opencode/mddog-glow/`, not the repo.
-- `git` always as `git -C ~/.omni-nix …`.
-- Small modules, comments explain why, complete files. `pkgs.stdenv.hostPlatform.system`,
-  not the deprecated `pkgs.system`.
-- Validate in order: `nix flake check`, then the real build. Fix failures before moving on.
-- Run the `reviewer` subagent on `git -C ~/.omni-nix diff --cached` and fix what it finds.
+- omni-nix: `git -C ~/.omni-nix add` before any check (flakes read the index); `nix flake
+  check` first, then the toplevel build WITHOUT sudo, result link under `/tmp/opencode/`;
+  `reviewer` subagent on the diff; the USER runs `omni-apply`; rollback
+  `sudo nixos-rebuild switch --rollback`. The user commits.
+- quickshell: gate `tools/check-all` compared against the baseline log (same 5 pre-existing
+  findings); `tools/run-unit-tests` for the `.mjs` logic; ES5-style `.mjs`, 4-space indent,
+  ASCII user-facing strings, no new dependencies; no bar restart needed (hot reload) and
+  never pop the popup while the user is working — proof comes from files, gates and journal.
+- Match the surrounding code's style; no new patterns; complete files when rewriting.
 
 ## Steps
 
 ### Phase 0 — Baseline
 
-#### 1. HEAD builds
-- `nix build --no-link --print-out-paths .#nixosConfigurations.nixos-btw.config.system.build.toplevel`
-  with a clean tree; record the path.
-- [x] builds — 2026-11-29: `19fwrdgcqz6jax01yi5ab0ma022irhzx-nixos-system-nixos-btw-26.11.20261129.113c616`,
-      byte-identical to `/run/current-system`. `diff-closures` (named by the previous plan) is
-      no command on this machine and not in the repo — step 9 compares with `nix path-info -r`.
+#### 1. Capture the state before any edit
+- `tools/check-all` in `~/.config/quickshell` → log
+  `/tmp/opencode/artcraft-mddog-checkall-baseline.log` (exit 1, only the 5 pre-existing
+  loadability findings).
+- Record `/run/current-system` (7fcghl9y…, mddog 1.5.0) for the closure diff.
+- [x] done — 2026-11-29: baseline log captured, 5 findings, 43 suites OK; both repos clean.
 
-### Phase 1 — Input
+### Phase 1 — Nix side (`~/.omni-nix`, live after omni-apply)
 
-#### 2. `flake.nix`: the `mddog` input
-- Add the input with its comment block; `git add flake.nix`; `nix flake lock`.
-- Check: `git -C ~/.omni-nix diff flake.lock` adds the `mddog` node (`rev 79f8d180…`, the pinned
-  tag's rev), its darwin nixpkgs node and the root's `mddog` entry; every other node is
-  byte-identical.
-- [x] holds — 2026-11-29: `nix flake lock` exit 0 (twice: v1.6.0 first, then v1.5.0 after the
-      fallback — only the mddog node's own `locked`/`original` moved). Against HEAD
-      `git diff --cached --stat flake.lock` is 39 insertions, 0 deletions: node `mddog`
-      (rev `79f8d180`, ref `v1.5.0`, `nixpkgs` follows the root), node
-      `nixpkgs-26_05-darwin`, root entry `"mddog"`. Every other node untouched.
+#### 2. versions.json + the two scripts + default.nix header
+- `versions.json`: append the `mddog` entry (`displayName`, `repo`, `kind: "flake"`,
+  `bin: "mdd"`). `ready` (needs hash + url) skips it → never built, never in installed.json.
+- `artcraft-check.sh`: `kind` per entry (default appimage); flake rows: `bin` lookup, skip
+  when not installed, `current` = last word of `<bin> --version`; `kind:$kind` in every row
+  (missing-repo row, curl-failure row, normal row); flake state: outdated when
+  `current` ≠ `latest`, never "waiting".
+- `artcraft-upgrade.sh`: both target selections filter out `kind == "flake"`; usage + header.
+- `default.nix`: header comment documents the flake row kind.
+- [x] verify: step 5 (scripts run from source) and the shellcheck inside the step-7 build.
+      — 2026-11-29: six from-source cases in script-test-run3.log (normal, broken binary,
+      silent binary, empty bin, named upgrade, live state untouched); shellcheck proven at
+      derivation level (both script derivations reference it; no excludeShellChecks).
 
-### Phase 2 — Packages
+#### 3. Bump mddog to v1.6.0 (flake.nix, mddog.nix, CLAUDE.md)
+- `flake.nix`: drop the 5 "Pinned to v1.5.0…" lines; the paragraph now says two test
+  overrides and that the ARTCRAFT popup reports newer releases; `url = "github:qu8n/mddog/v1.6.0"`.
+- `modules/apps/mddog.nix`: `checkFlags = (old.checkFlags or [ ]) ++ [ "--skip=a_pipe_path_sends_no_resume_report" ]`
+  with a why-comment; header mentions the popup.
+- `CLAUDE.md` line 33: "the one test-deps override" → "the two test overrides".
+- [x] verify: `nix flake lock` moves only the mddog node (plus its darwin nixpkgs node if
+      upstream's lock moved); `nix flake check` exit 0.
+      — 2026-11-29: lock diff = the mddog node only (rev 613da6d…, ref v1.6.0; darwin node
+      unchanged); `nix flake check` passed.
 
-#### 3. `modules/apps/mddog.nix` + `home/default.nix`
-- New home module (upstream `default` package, procps override, why-comment); import it in
-  `home/default.nix`; `git add` both.
-- [x] done — 2026-11-29: module created (upstream `default` + overrideAttrs, why-comments),
-      imported in `home/default.nix`, both staged.
+#### 4. Stage, relock, check
+- `git -C ~/.omni-nix add home/artcraft/versions.json home/artcraft/scripts/artcraft-check.sh
+  home/artcraft/scripts/artcraft-upgrade.sh home/artcraft/default.nix flake.nix
+  modules/apps/mddog.nix CLAUDE.md PLAN.md` → `nix flake lock` → `git diff --cached flake.lock`
+  → `nix flake check`.
+- [x] verify: lock diff touches only `mddog` (+ `nixpkgs-26_05-darwin`); "all checks passed!".
+      — 2026-11-29: 4 insertions / 4 deletions in flake.lock, all in the mddog node;
+      "all checks passed!" (re-run after the review fixes too).
 
-#### 4. `modules/apps/essentials.nix`: `glow`
-- `glow` in the "Modern CLI Alternatives & Utilities" group, one comment on why it is here.
-- [x] done — 2026-11-29: `glow` added after `fastfetch` with a three-line comment.
+#### 5. Toplevel build (background, logged)
+- `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel -L
+  -o /tmp/opencode/artcraft-mddog/result` (cwd `~/.omni-nix`, log
+  `/tmp/opencode/artcraft-mddog/build.log`). Full Rust recompile expected: the override
+  changed.
+- [x] verify: exit 0; mddog-1.6.0 store path; every `test result:` line 0 failed.
+      — 2026-11-29: exit 0; mddog-1.6.0 = `/nix/store/jchakidaz4rb7yz9dr2pcjfr1axyivxg-
+      mddog-1.6.0`; 12 `test result:` lines ok — 548 passed / 0 failed / 5 filtered (build.log).
+      Rebuilt after the review fixes (build-2.log): exit 0, mddog reused.
 
-#### 5. `CLAUDE.md`: module list
-- `mddog.nix` named in the home-module list (line 33).
-- [x] done — 2026-11-29: `mddog.nix` appended to the list with a short gloss.
+### Phase 2 — Plugin side (`~/.config/quickshell`, live on save)
 
-### Phase 3 — Validation
+#### 6. Logic + unit tests (`lib/artcraft.mjs`, `lib/artcraft.test.mjs`)
+- `normalizeApp` gains `kind` (default `"appimage"`); new `canUpgrade(app)`; `rowState`
+  returns `"manual"` for an outdated flake row (error stays error); both exported.
+- Tests: kind default; outdated flake → `"manual"`, flake error → `"error"`, appimage
+  outdated → `"update"`; `canUpgrade` false for flake, true for appimage.
+- [x] verify: `node plugins/nikos.artcraft/lib/artcraft.test.mjs` → all `ok`, `N passed`.
+      — 2026-11-29: `artcraft.test: 11 passed`.
 
-#### 6. `nix flake check`
-- [x] passes — 2026-11-29: exit 0, "all checks passed!"; the log's only warning is the
-      standing `Git tree ... is dirty` line. Run again on the final tree after the fallback:
-      exit 0, "all checks passed!" (`/tmp/opencode/mddog-glow/flake-check-2.log`).
+#### 7. Panel (`ArtcraftPanel.qml`)
+- `upgradable` property (outdated rows `canUpgrade` accepts); NEW column accent for
+  `"manual"` too; `UPDATE BY HAND` label (warning colour) for `manual`; `CHECK FAILED` label
+  (error colour) for a flake error row; RETRY hidden for flake rows; footer text chain;
+  UPDATE ALL `enabled: panel.upgradable.length > 0 && !panel.upgrading`.
+- [x] verify: `tools/lint-qml` → only the 5 pre-existing findings.
+      — 2026-11-29: NOTE `tools/lint-qml` lints `bar settings` by default; plugins/ is
+      opt-in → `tools/lint-qml plugins` exit 0, no findings; `tools/check-all` loadability
+      stage: only the same 5 baseline findings.
 
-#### 7. Build the new system
-- `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel -o /tmp/opencode/mddog-glow/result`
-- Log kept; `grep -c 'evaluation warning'` on it is 0, or every line is one the baseline had.
-- [x] builds without sudo — 2026-11-29: the first build (v1.6.0) exited 1 in mddog's
-      checkPhase (`a_pipe_path_sends_no_resume_report`, the `/bin/bash` test — Context); after
-      the fallback exit 0 →
-      `/nix/store/7fcghl9ychlz5kb22bhxncfp78klbggj-nixos-system-nixos-btw-26.11.20261129.113c616`
-      (log `/tmp/opencode/mddog-glow/build-2.log`; `grep -c 'evaluation warning'` on it = 0).
+#### 8. Manifest + bar docs
+- `manifest.json` description mentions the check-only flake rows; `bar/CLAUDE.md` ArtCraft
+  bullet mentions the mddog row.
+- [x] verify: `tools/check-all` → identical to the baseline (same 5 findings, nothing else red).
+      — 2026-11-29: checkall.log vs `/tmp/opencode/artcraft-mddog-checkall-baseline.log` →
+      IDENTICAL-FINDINGS.
 
-#### 8. The built mddog and glow
-- From the result: the `mddog-*` store path; `nix log` of its derivation ends with
-  `test result: ok` and `0 failed`; `mdd --version` is `mdd 1.5.0`; headless render of a
-  Markdown file (manifest with tiles, empty stderr, exit 0 on SIGTERM, temp dir removed);
-  `glow --version` is 3.0.0.
-- [x] holds — 2026-11-29: store path `daz5kp7dwpj2acxz05j4s6296rfkp8m6-mddog-1.5.0`; the
-      build log's thirteen `test result:` lines are all `ok … 0 failed` (519 passed, 4
-      filtered — the macOS-only ones); `mdd --version` → `mdd 1.5.0`; `--headless 100
-      README.md` wrote its manifest in ~50 ms (two PNG tiles, valid magic), stderr 0 bytes,
-      exit 0 on SIGTERM, temp dir removed, no process left; `glow version 3.0.0`.
+### Phase 3 — Script proof from source (no notification, live state untouched)
 
-#### 9. Closure diff
-- `comm -13 <(nix path-info -r <baseline> | sort) <(nix path-info -r <new> | sort)` (paths
-  added) and `comm -23` (paths gone): only mddog, glow and the rebuilt system/home paths.
-- [x] holds — 2026-11-29: baseline 2455 paths → 2459. Added 14: `mddog-1.5.0` (27 MB),
-      `glow-3.0.0` (19 MB) and the two paths mddog's font wrapper pulls in (`fonts.conf`,
-      `stix-two-2.13`, 8.7 MB), plus the ten rebuilt system/home paths. Gone 10: exactly
-      those ten (`nixos-system-…`, `home-manager-*`, `user-environment`, `etc`,
-      `system-units`, `hm-putter.json`, `hm_hmfontconfigfonts.xml`,
-      `unit-home-manager-nikos.service`). System closure 30.0 → 30.1 GiB.
+#### 9. Run the new check + upgrade scripts against a temp state dir
+- Env: `XDG_STATE_HOME=/tmp/opencode/artcraft-mddog/state`,
+  `ARTCRAFT_VERSIONS_FILE=~/.omni-nix/home/artcraft/versions.json`,
+  `ARTCRAFT_INSTALLED_FILE=~/.local/state/artcraft/installed.json`; session PATH (has mdd,
+  jq, curl; no notify-send).
+- Expect: `artcraft-check: 1 update(s) available`; mddog row installed `1.5.0` (the activated
+  binary), latest `1.6.0`, state `outdated`, kind `flake`; the three ArtCraft rows
+  `kind: "appimage"`, state unchanged.
+- PATH without `mdd` → no mddog row, check still succeeds.
+- Upgrade script: shim dir first on PATH whose `artcraft-check` runs the NEW source;
+  `ARTCRAFT_SWITCH=/bin/false`; only mddog outdated → `==> everything is up to date`, exit 0.
+- [x] verify: outputs above, captured in `/tmp/opencode/artcraft-mddog/`.
+      — 2026-11-29: script-test.log, script-test-run2.log, script-test-run3.log (the last one
+      adds the reviewer's cases: broken / silent / missing `bin` → error row).
 
-#### 10. Review
-- `reviewer` subagent on `git -C ~/.omni-nix diff --cached`; fix findings.
-- [x] verdict — 2026-11-29: no blockers, should-fix or nits. It had no shell access, so it
-      read the working-tree files; the two things it could not confirm (lock = 39 additions,
-      0 deletions; `mddog.nix` staged) were proven here in steps 2 and 6. Nothing to fix.
-      Second pass on the delta after the fallback: no blockers or should-fix; two nits in
-      this file's prose (a stale v1.6.0 rev in step 2's check, a Risks bullet framing the
-      fallback as still pending) — both fixed before the commit.
+### Phase 4 — Evidence + review
 
-#### 11. Stop and report
-- What the switch will activate, how to roll back, the commit to make. Ask the user to run
-  `omni-apply`.
-- [ ] user decides — 2026-11-29: the user committed and pushed the seven files as `d0851b1`
-      "Added mddog" at 09:36, while the rebuild ran; the six config files are byte-identical
-      to the tree steps 6–9 verified. Not activated yet — `omni-apply` is still to run.
+#### 10. Evidence from the build
+- `mdd --version` from `<result>/etc/profiles/per-user/nikos/bin/` → `mdd 1.6.0`.
+- The BUILT `artcraft-check` wrapper against the pre-seeded temp `status.json`
+  (`{"count":1}`) → the 4th row, no notification.
+- Closure diff vs `/run/current-system` (`nix path-info -r` + `comm`).
+- [x] verify: outputs recorded.
+      — 2026-11-29: `mdd 1.6.0` from the result profile; BUILT check against a pre-seeded
+      `{"count":1}` temp status → mddog row present, no notification; closure 2459 → 2459
+      paths, 14 added / 14 gone (mddog-1.6.0, artcraft-check, artcraft-upgrade,
+      artcraft-check.service + the rebuilt system paths), +50 KB.
+
+#### 11. `reviewer` subagent on both diffs
+- [x] verify: no blockers / should-fix left unaddressed.
+      — 2026-11-29: no blocker; 2 should-fix (broken/silent binary → error row; empty `bin`
+      → error row) and nits 1–3 fixed and re-proven (script-test-run3.log); nit 4 cleared —
+      that Text is the NEW version column, where accent for `manual` is intended.
+
+#### 12. Tick this plan
+- [x] verify: every box above carries its evidence.
+      — 2026-11-29: done 10:28.
+
+### Phase 5 — User
+
+#### 13. omni-apply, then look
+- The user runs `omni-apply`; then: real `~/.local/state/artcraft/status.json` has the
+  mddog row as `current` (1.6.0); `journalctl --user -u quickshell-bar` shows no new
+  WARN/ERROR; the popup lists `mddog` with CURRENT.
+- [ ] verify: user's eyes + the status file.
 
 ## Tests / verification
 
-- No tests beyond the rebuild (repo rule). Proof = `nix flake check` + toplevel build
-  + steps 8 and 9.
-- After the user's switch: `mdd --version`, `glow --version`, `mdd <file>.md` in Ghostty
-  (outside tmux).
-- Checking mddog by hand: start it as `bash -c 'exec "$0" …' "$mdd" &` so that `$!` is mdd
-  itself. Bash does not always exec a backgrounded command directly, and the real process
-  is named `.mdd-wrapped` — `pgrep -x mdd` never finds it.
+- `nix flake check` (after `git add`) — must pass.
+- `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel -L -o /tmp/opencode/artcraft-mddog/result`
+  — exit 0; `grep 'test result:'` in the log shows 0 failed for mddog's suites; the
+  shellcheck run inside `writeShellApplication` passes (a shellcheck failure fails the build).
+- `node plugins/nikos.artcraft/lib/artcraft.test.mjs` — unit tests.
+- `tools/check-all` — same 5 pre-existing findings as the baseline log, nothing new.
+- Scripts from source: step 9.
+- Built wrapper: step 10 (pre-seeded `{"count":1}` so the notification does not fire).
 
 ## Out of scope
 
-- A `~/.config/mddog/config.toml` (theme, keybindings) — defaults until the user wants more
-- nixvim's `render-markdown`, `markdown-preview` and `snacks.image` — unchanged
-- Reporting the `ps` test upstream — the user's call
-- `omni-update` — the tag URL does not move with it, on purpose
+- An UPDATE button for mddog / an automated `mddog-bump` (canary build → bump → apply):
+  offered as the next plan.
+- Upstream reports (procps in `nativeCheckInputs`; the hardcoded `/bin/bash` test).
+- nixpkgs packaging of mddog.
+- Renaming the plugin / popup (stays ARTCRAFT).
+- Committing in either repo (the user does).
 
 ## Risks / open questions
 
-- mddog's flake is written against `nixpkgs-unstable`; with `follows` it builds on 26.11.
-  v1.6.0 already proved that (compiled, 471 tests passed, before its `/bin/bash` test failed —
-  see Context); the pinned v1.5.0 build is step 7.
-- The override stays local until upstream adds procps to its own check inputs. If it does,
-  the duplicate entry is harmless; drop the override then.
-- mddog's flake carries `nixpkgs-26.05-darwin` as a second lock node — evaluation-time only
-  on Linux, nothing of it reaches the system closure.
-- Pinned one release behind upstream (1.5.0 against 1.6.0). Moving up is two edits — the tag
-  and one more `--skip` in the override — when the user wants it; 1.6.0's extra nine commits
-  (1.5.1, a Rex resume command, App/Viewer state refactors, hovered-link URL in the status
-  row) touch nothing the user needs today.
+- The badge would light up on the first check after the plugin edit (installed 1.5.0 vs
+  latest 1.6.0) until omni-apply activates the bump — then the row reads CURRENT.
+- The bar hot-reloads on every plugin save → it blinks while the plugin files are edited.
+- `--version` parsing takes the last word; true for `mdd 1.5.0`. A future mddog that prints
+  more would need a tweak.
+- One more GitHub API request per check (4 instead of 3; unauthenticated limit 60/h, timer
+  every 30 min) — fine.
+- A later mddog release that again fails to build on NixOS is caught by the popup row only as
+  "UPDATE BY HAND" — the bump itself (and its build) stays a manual, verified step.
 
 ## After the plan (user)
 
-1. `omni-apply` (= `sudo nixos-rebuild switch --flake ~/.omni-nix/#nixos-btw`). No reboot needed.
-2. Check in a new terminal: `mdd --version` → `mdd 1.5.0`, `glow --version`, `mdd <file>.md`.
-3. Rollback: `sudo nixos-rebuild switch --rollback`.
-4. Commit: `git -C ~/.omni-nix commit -m "feat(apps): add mddog and glow"` and push.
+- `omni-apply` (everything is already built and in the store).
+- Commit in `~/.omni-nix` (this PLAN.md included) and in `~/.config/quickshell`.
+- Open the ARTCRAFT popup: `mddog` row present, CURRENT.
+- Rollback if needed: `sudo nixos-rebuild switch --rollback`.
+
+## Follow-up — generic pill icon + sections (approved and built 2026-11-29)
+
+User, verbatim: "we can change the bar icon to somting more generic software related and also
+inside the popup we can section the apps because we may add more apps in the future".
+
+Proposal delivered (the user then chose the `package_up` alternative, see below):
+
+- Rest icon of the pill (and the popup title icon): `package` U+F03D3 (alternatives `apps`
+  U+F003B, `package_up` U+F03D5). All three are in JetBrainsMono Nerd Font (cmap probed)
+  and unused elsewhere in the bar; `refresh` U+F0450 and `cog` U+F0493 are taken.
+- Sections derived from `kind` (new `A.sections(apps)` in `lib/artcraft.mjs`, unit-tested):
+  `APPLICATIONS` (appimage rows) and `FLAKE-PINNED` (flake rows), a caption + count per
+  section, empty sections hidden, any future kind gets its own caption automatically.
+  The panel's row Repeater nests under a section Repeater; the column header stays once.
+- Open questions put to the user: popup title (`ARTCRAFT` → `SOFTWARE UPDATES`?), summary
+  wording (`ALL APPS CURRENT`), section titles.
+
+Files (all `~/.config/quickshell`, live on save): `plugins/nikos.artcraft/BarWidget.qml`,
+`ArtcraftPanel.qml`, `lib/artcraft.mjs`, `lib/artcraft.test.mjs`, `bar/CLAUDE.md` (`manifest.json` was listed but
+needs no change: its description stays true). Gates: the unit test, `tools/lint-qml plugins`, `tools/check-all` =
+baseline, ONE bar restart + journal check.
+
+User's answer, verbatim: "1. package_up U+F05D5 → U+F03D5 , 2 . SOFTWARE , 3. Yes" — icon `package_up` U+F03D5,
+popup title `SOFTWARE`, captions `APPLICATIONS` / `FLAKE-PINNED`, summary "EVERYTHING CURRENT".
+
+#### F1. `lib/artcraft.mjs`: `sections(apps)` + unit test
+- [x] `node plugins/nikos.artcraft/lib/artcraft.test.mjs` → `artcraft.test: 12 passed` — 2026-11-29: new case covers
+      the fixed order, rows keeping their order, empty kinds left out, untitled kinds sorted after the titled ones.
+#### F2. `ArtcraftPanel.qml`: section Repeater with a caption per kind; summary wording
+- [x] `tools/lint-qml plugins` exit 0 — 2026-11-29 (plugins/ is opt-in for `tools/lint-qml`); the row delegate was
+      re-indented by a script (`/tmp/opencode/artcraft-mddog/followup.py`), the whitespace-insensitive diff read.
+#### F3. `BarWidget.qml`: rest icon + popup icon, title; `bar/CLAUDE.md` line 118
+- [x] glyph + gates — 2026-11-29: written as `"\u{f03d5}"`. U+F03D5 is an astral (plane 15) code point: my first
+      write used the 4-digit form `"\uf03d5"`, which decodes to U+F03D + a literal "5" — caught by
+      `glyphcheck.mjs` before the restart and fixed (the repo's own rule, see `nikos.wireguard/lib/glyphs.mjs`).
+      Font coverage: `cmap.py … f03d5` → `U+F03D5 present` (JetBrainsMono Nerd Font).
+      `tools/check-all`: exit 1, 16 OK stages, the same 5 pre-existing loadability warnings as the baseline
+      (`checkall-3.log`, IDENTICAL-FINDINGS).
+#### F4. omni-nix comments name the popup SOFTWARE (`flake.nix`, `modules/apps/mddog.nix`; comment-only)
+- [x] nothing to rebuild — 2026-11-29: staged; `nix eval …toplevel.drvPath` = `k14l56ianrfn156pq3ga0n2zs9y7jqd6-…drv`
+      = the derivation of the built result, so the built system is exactly what the tree produces.
+#### F5. ONE bar restart + journal check
+- [x] clean — 2026-11-29: `systemctl --user restart quickshell-bar` at 10:31:37 → active, PID 179606, NRestarts 0;
+      the 4 plugin mount lines; the only WARN is the pre-existing `BarSection … cellInfos` binding loop
+      (`styles/vector/Scene.qml`, untouched); no artcraft error lines.
+- [x] second restart for the F6 fix — 2026-11-29: 10:36:20 (PID 183715, NRestarts 0, same clean journal). The
+      config watcher did NOT reload on the QML/.mjs edits (PID stayed 179606 from 10:31:37 to 10:36:20), and
+      the live popup was showing the unstretched rows of the F6 blocker, so the fix needed a restart to land.
+#### F6. Reviewer on the follow-up diff
+- [x] 1 BLOCKER + 1 SHOULD-FIX + 1 NIT, all fixed — 2026-11-29 (session ses_dd8107413ffeDKuTbnO8vHnjQI):
+      - BLOCKER: the row delegate kept `Layout.fillWidth: true`, but its parent is now the plain `Column`
+        positioner of the section, where `Layout.*` is inert — the rows (and the STATUS column, which fills the
+        rest of the row) were no longer stretched to the panel width. Fixed with `width: parent.width` on the
+        row delegate (the section itself is still stretched by `Layout.fillWidth` in the panel `ColumnLayout`),
+        and the inner delegate re-indented to its real depth (`/tmp/opencode/artcraft-mddog/fix-rows.py`; it had
+        been written 4 spaces short).
+      - SHOULD-FIX: `sections()` looked rows up on a `{}` — a kind spelled like an Object member
+        (`toString`, `constructor`, `__proto__`) would have thrown or vanished. Fixed: `Object.create(null)`
+        for the buckets and an own-property check for the title.
+      - NIT: `sections()` normalizes rows that are already normalized → idempotency is now asserted.
+      Re-verified after the fixes: `artcraft.test: 12 passed` (2 new assertions), `tools/lint-qml plugins` exit 0,
+      `tools/check-all` IDENTICAL-FINDINGS vs the baseline (`checkall-4.log`).
+#### F7. The user looks at the pill and the popup
+- [ ] the pill shows the package-up glyph; the popup is titled SOFTWARE with `APPLICATIONS (3)` and
+      `FLAKE-PINNED (1)` (mddog reads WAITING FOR ASSET until omni-apply, CURRENT 1.6.0 after it).

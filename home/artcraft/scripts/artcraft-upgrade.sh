@@ -1,11 +1,15 @@
 # artcraft-upgrade: bump versions.json for the selected apps, then rebuild.
-# Usage: artcraft-upgrade [app ...]     (no args = every outdated app)
+# Usage: artcraft-upgrade [app ...]     (no args = every outdated app; flake rows are never targets)
 #
 # Progress is written atomically to $XDG_STATE_HOME/artcraft/progress.json:
 #   { running, active, overall, message, error, updated,
 #     apps: { <app>: { phase, percent, message } } }
 # Download percent is real; hash/pin/rebuild are phase-based. The Quickshell
 # service reads this file, so it survives a bar restart during the rebuild.
+#
+# status.json rows carry a "kind": "appimage" rows are bumped here; "flake"
+# rows (mddog) are pinned in the flake and updated by hand, so they are
+# filtered out of the targets below.
 #
 # Env (set by the Nix module): ARTCRAFT_VERSIONS_FILE, ARTCRAFT_SWITCH
 
@@ -104,15 +108,28 @@ fi
 if [ "$#" -gt 0 ]; then
   names_json=$(printf '%s\n' "$@" | jq -R . | jq -s .)
   targets_json=$(jq -c --argjson names "$names_json" \
-    '[.outdated[] | select(.app as $a | $names | index($a))]' "$status_file")
+    '[.outdated[] | select(.kind != "flake") | select(.app as $a | $names | index($a))]' "$status_file")
+  manual=$(jq -r --argjson names "$names_json" \
+    '[.outdated[] | select(.kind == "flake") | select(.app as $a | $names | index($a)) | .app] | join(", ")' \
+    "$status_file")
 else
-  targets_json=$(jq -c '.outdated' "$status_file")
+  targets_json=$(jq -c '[.outdated[] | select(.kind != "flake")]' "$status_file")
+  manual=""
+fi
+
+if [ -n "$manual" ]; then
+  # Outdated and named, but flake-pinned: never a target. Say what to do instead.
+  echo "==> $manual is flake-pinned: bump its tag in flake.nix, then omni-apply"
 fi
 
 count=$(jq 'length' <<<"$targets_json")
 if [ "$count" -eq 0 ]; then
-  echo "==> everything is up to date"
-  progress_write false "" 100 "Everything is up to date" ""
+  if [ -n "$manual" ]; then
+    progress_write false "" 100 "$manual: bump the tag in flake.nix, then omni-apply" ""
+  else
+    echo "==> everything is up to date"
+    progress_write false "" 100 "Everything is up to date" ""
+  fi
   exit 0
 fi
 

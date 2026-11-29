@@ -13,6 +13,11 @@
 #
 # Apps whose hash/url are empty are skipped, so the very first switch works.
 # The first `artcraft-upgrade` fills everything in.
+#
+# Entries with "kind": "flake" (mddog) are CHECK-ONLY rows: pinned as a flake
+# input, not built here (no hash/url, so the skip above covers them too); their
+# installed version is read from the activated `<bin> --version` by
+# artcraft-check, and artcraft-upgrade never targets them.
 # =============================================================================
 { config, lib, pkgs, ... }:
 

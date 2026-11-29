@@ -4,9 +4,20 @@
 #
 # status.json shape:
 #   { checked, count, errors, error,
-#     apps:     [ { app, displayName, repo, installed, latest, url, state } ],
+#     apps:     [ { app, displayName, repo, kind, installed, latest, url, state } ],
 #     outdated: [ ...same rows where state == "outdated" ] }
 # state: current | outdated | waiting | error | unknown
+#
+# Two kinds of rows, both in versions.json:
+#   appimage (default)  built by the Nix module. The ACTIVATED version comes from
+#                       installed.json; UPDATE downloads the new AppImage.
+#   flake               pinned as a flake input instead, not built here (mddog).
+#                       Needs only displayName / repo / kind / bin. CHECK-ONLY:
+#                       the installed version is what the activated `<bin>
+#                       --version` prints, artcraft-upgrade never targets it,
+#                       and it is skipped without an error while `bin` is not
+#                       installed. A `bin` that is missing from versions.json
+#                       or prints no version is an error row.
 
 versions_file="${ARTCRAFT_VERSIONS_FILE:?ARTCRAFT_VERSIONS_FILE not set}"
 installed_file="${ARTCRAFT_INSTALLED_FILE:?ARTCRAFT_INSTALLED_FILE not set}"
@@ -33,16 +44,39 @@ error_msg=""
 while read -r app; do
   display=$(jq -r --arg a "$app" '.[$a].displayName // $a' "$versions_file")
   repo=$(jq -r --arg a "$app" '.[$a].repo // ""' "$versions_file")
-  current=$(jq -r --arg a "$app" '.[$a] // ""' <<<"$installed")
+  kind=$(jq -r --arg a "$app" '.[$a].kind // "appimage"' "$versions_file")
   prev_app=$(jq -c --arg a "$app" \
     '((.apps // []) + (.outdated // [])) | map(select(.app == $a)) | .[0] // empty' \
     <<<"$prev" 2>/dev/null || true)
 
+  # Set when a flake row's binary cannot name its version (becomes an error row).
+  ver_error=""
+  if [ "$kind" = "flake" ]; then
+    # The activated binary is the truth here, as installed.json is for the
+    # AppImage apps. `mdd --version` prints "mdd <version>": the version is the
+    # last word. Not installed -> not watched (no row, no error). A missing or
+    # silent binary is a configuration error, reported as an error row below.
+    bin=$(jq -r --arg a "$app" '.[$a].bin // ""' "$versions_file")
+    ver=""
+    if [ -z "$bin" ]; then
+      ver_error="flake entry $app has no bin"
+    elif command -v "$bin" >/dev/null 2>&1; then
+      ver=$("$bin" --version 2>/dev/null) || ver=""
+      [ -n "$ver" ] || ver_error="$bin --version printed no version"
+    else
+      echo "artcraft-check: $app: '$bin' is not installed, skipping" >&2
+      continue
+    fi
+    current="${ver##* }"
+  else
+    current=$(jq -r --arg a "$app" '.[$a] // ""' <<<"$installed")
+  fi
+
   if [ -z "$repo" ]; then
     errors=$((errors + 1))
     error_msg="missing repo for $app"
-    apps=$(jq -c --arg app "$app" --arg dn "$display" --arg cur "$current" \
-      '. + [{app:$app, displayName:$dn, repo:"", installed:$cur, latest:"", url:"", state:"error"}]' <<<"$apps")
+    apps=$(jq -c --arg app "$app" --arg dn "$display" --arg repo "$repo" --arg kind "$kind" --arg cur "$current" \
+      '. + [{app:$app, displayName:$dn, repo:$repo, kind:$kind, installed:$cur, latest:"", url:"", state:"error"}]' <<<"$apps")
     continue
   fi
 
@@ -56,8 +90,8 @@ while read -r app; do
     if [ -n "$prev_app" ]; then
       apps=$(jq -c --argjson e "$prev_app" '. + [$e]' <<<"$apps")
     else
-      apps=$(jq -c --arg app "$app" --arg dn "$display" --arg repo "$repo" --arg cur "$current" \
-        '. + [{app:$app, displayName:$dn, repo:$repo, installed:$cur, latest:"", url:"", state:"error"}]' <<<"$apps")
+      apps=$(jq -c --arg app "$app" --arg dn "$display" --arg repo "$repo" --arg kind "$kind" --arg cur "$current" \
+        '. + [{app:$app, displayName:$dn, repo:$repo, kind:$kind, installed:$cur, latest:"", url:"", state:"error"}]' <<<"$apps")
     fi
     continue
   fi
@@ -70,6 +104,18 @@ while read -r app; do
     errors=$((errors + 1))
     error_msg="$repo has no release tag"
     state="error"
+  elif [ -n "$ver_error" ]; then
+    # Never "outdated" on an unknown version: nothing could be judged.
+    errors=$((errors + 1))
+    error_msg="$app: $ver_error"
+    state="error"
+  elif [ "$kind" = "flake" ]; then
+    # No asset to wait for — the release tag IS the update.
+    if [ "$current" != "$latest" ]; then
+      state="outdated"
+    else
+      state="current"
+    fi
   elif [ -z "$url" ]; then
     # Release exists but CI has not uploaded the Linux AppImage yet; try again next run.
     echo "artcraft-check: $app has no Linux x86_64 AppImage yet, skipping" >&2
@@ -80,9 +126,9 @@ while read -r app; do
     state="current"
   fi
 
-  entry=$(jq -cn --arg app "$app" --arg dn "$display" --arg repo "$repo" \
+  entry=$(jq -cn --arg app "$app" --arg dn "$display" --arg repo "$repo" --arg kind "$kind" \
     --arg cur "$current" --arg lat "$latest" --arg url "$url" --arg state "$state" \
-    '{app:$app, displayName:$dn, repo:$repo, installed:$cur, latest:$lat, url:$url, state:$state}')
+    '{app:$app, displayName:$dn, repo:$repo, kind:$kind, installed:$cur, latest:$lat, url:$url, state:$state}')
   apps=$(jq -c --argjson e "$entry" '. + [$e]' <<<"$apps")
   if [ "$state" = "outdated" ]; then
     outdated=$(jq -c --argjson e "$entry" '. + [$e]' <<<"$outdated")
