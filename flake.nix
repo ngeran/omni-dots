@@ -64,6 +64,24 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # -- MDDOG (Markdown viewer that renders the real page in the terminal) --
+    # qu8n/mddog: Rust viewer that draws Markdown through the kitty graphics
+    # protocol — real fonts, heading sizes, images, math and Mermaid — in Ghostty.
+    # NOT in nixpkgs. Consumed via its UPSTREAM flake (buildRustPackage +
+    # committed Cargo.lock), pinned to a release tag like netwatch: the project
+    # is weeks old and already shipped a breaking release, so its version moves
+    # only when this tag does (`omni-update` leaves it alone). Its Linux build
+    # needs one test-deps override — see modules/apps/mddog.nix.
+    # Pinned to v1.5.0, not v1.6.0: the newer tag adds a test that hardcodes
+    # /bin/bash, which NixOS does not have — it cannot pass here. Bump the tag
+    # together with a skip for `a_pipe_path_sends_no_resume_report` (the way
+    # upstream's own checkFlags skip its macOS-only tests), or once upstream
+    # drops the hardcoded path.
+    mddog = {
+      url = "github:qu8n/mddog/v1.5.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # -- VELOCITY (the quickshell bar/settings rice) --
     # The live config dir IS its own flake: HM module (tools, fonts, cliphist
     # unit, keybinds single source) + NixOS module (velocity-lock PAM).

@@ -74,6 +74,10 @@ in
     tree
     obsidian
     fastfetch
+    # Styled Markdown as plain terminal text — the viewer for tmux and SSH,
+    # where the kitty graphics protocol mddog draws with does not pass
+    # (modules/apps/mddog.nix).
+    glow
 
     # System Tools
     btop
