@@ -376,3 +376,75 @@ popup title `SOFTWARE`, captions `APPLICATIONS` / `FLAKE-PINNED`, summary "EVERY
 #### F7. The user looks at the pill and the popup
 - [ ] the pill shows the package-up glyph; the popup is titled SOFTWARE with `APPLICATIONS (3)` and
       `FLAKE-PINNED (1)` (mddog reads WAITING FOR ASSET until omni-apply, CURRENT 1.6.0 after it).
+
+---
+
+# PLAN — Starship: the `🌐 <hostname>` label in every shell on `nixos-btw`
+
+Status: **in progress (2026-12-04)** — a separate plan appended below the mddog one, which stays as it is.
+Date: 2026-12-04
+Session scope: one small config change in `modules/apps/essentials.nix`; gates + evidence. `omni-apply` and
+the commit stay with the user.
+
+## Goal
+
+The nixos-btw prompt starts with `🌐 nixos-btw` at the desktop too, not only inside an ssh session: one
+prompt everywhere, `🌐 nixos-btw ~ ❯`.
+
+## Background (2026-12-04, the review that led here)
+
+User, verbatim: "I would like you to review the spaceship confiruration. When I remote ssh to another machinne
+I only see prompt and not something like this 🌐 nixos-btw ~ ❯" (then: "apologies I ment starship"), and
+after the diagnosis the choices "Globe + name everywhere" and "Now, in this session".
+
+- Not a bug. `hostname.ssh_only = true` (essentials.nix) draws the label only when `SSH_CONNECTION` /
+  `SSH_CLIENT` / `SSH_TTY` is set — a documented choice in the comment above it.
+- Rendered with the deployed `~/.config/starship.toml`: without ssh variables → `~ ❯`; with
+  `SSH_CONNECTION` → `🌐 nixos-btw ~ ❯`. Upstream Omarchy's `starship.toml` is identical minus the
+  `[hostname]` block.
+- `$ssh_symbol` is empty outside an ssh session: `ssh_only = false` with the unchanged format renders
+  `nixos-btw ~ ❯` locally. So the globe has to be written literally to show up everywhere.
+- Out of scope: a plain prompt on a machine ssh'd INTO from nixos-btw comes from that machine's own
+  software (no Starship there). Nothing in this repo changes another machine's prompt.
+
+## Acceptance criteria
+
+- [x] P1 The BUILT `starship.toml` has `ssh_only = false` and the literal-globe format, and renders
+      `🌐 nixos-btw … ❯` both with and without ssh variables.
+      — 2026-12-04: the built system's `home-manager-files/.config/starship.toml`
+      (`/nix/store/s26vspw5vkhlifid76l8qcbn8qki0ma6-…`) differs from the deployed one in exactly those 2
+      lines; `starship prompt` from it: without `SSH_CONNECTION`/`SSH_CLIENT`/`SSH_TTY` → `🌐 nixos-btw ~ ❯`,
+      with `SSH_CONNECTION=1` → the same.
+- [x] P2 Gates: `nix flake check` + toplevel build (no sudo) exit 0.
+      — 2026-12-04: `nix flake check` exit 0, "all checks passed!" (flake-check.log); build exit 0 →
+      `/nix/store/dz1ranacmy1gfkr6yv75wr615qaanasn-nixos-system-nixos-btw-26.11.20261129.113c616`
+      (`/tmp/opencode/starship-hostname/result`, build.log). Closure diff vs `/run/current-system`: 8 store
+      paths added / 8 removed, all derived from the starship config — no other package changes.
+- [ ] P3 After `omni-apply` (user): a NEW local terminal shows `🌐 nixos-btw ~ ❯`; an ssh login still does.
+
+## Files to touch
+
+| File | Change |
+| --- | --- |
+| `~/.omni-nix/modules/apps/essentials.nix` | `hostname`: `ssh_only = true` → `false`; format `"[$ssh_symbol$hostname]($style) "` → `"[🌐 $hostname]($style) "`; the comment rewritten to say why |
+
+## Steps
+
+#### S1. Edit `hostname` in `modules/apps/essentials.nix`; render both cases from a copy of the real config
+- [x] edit + render — 2026-12-04: 2 settings + the comment changed; rendered from a copy of the deployed
+      config (`/tmp/opencode/starship-optB.toml`) and, after the build, from the BUILT file: `🌐 nixos-btw ~ ❯`
+      locally and over ssh. Control (`starship-optC.toml`: `ssh_only = false` with the old format) →
+      `nixos-btw ~ ❯` locally, which is why the globe is written literally.
+#### S2. Gates: `git add` the file, `nix flake check`, toplevel build into `/tmp/opencode/starship-hostname/result`
+- [x] gates — 2026-12-04: the file is staged (the flake reads the index), `nix flake check` exit 0, toplevel
+      build exit 0; logs in `/tmp/opencode/starship-hostname/`.
+#### S3. Reviewer on the diff
+- [ ] reviewer
+#### S4. The user applies and looks
+- [ ] `omni-apply`, then a new local terminal and an ssh login show `🌐 nixos-btw ~ ❯`
+
+## After the plan (user)
+
+- `omni-apply` (everything is built and in the store).
+- Commit in `~/.omni-nix` (this PLAN.md section included).
+- Rollback: `sudo nixos-rebuild switch --rollback` (or set `ssh_only = true` again).

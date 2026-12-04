@@ -173,14 +173,15 @@ in
         deleted = "";
       };
 
-      # Names the machine, but only inside an SSH session: the local prompt
-      # stays as it is and every remote prompt starts with the ssh symbol and
-      # the hostname. ssh_only is starship's default too; written out so the
-      # choice is visible. It keys off the SSH_CONNECTION / SSH_CLIENT /
-      # SSH_TTY variables, so a shell without them shows no label.
+      # Names the machine in every shell, the local desktop ones included, so
+      # the prompt reads the same at the desk and over ssh. ssh_only is
+      # starship's default (true); written out so the choice is visible. It
+      # keys off the SSH_CONNECTION / SSH_CLIENT / SSH_TTY variables, and
+      # $ssh_symbol is only filled when one of them is set, so the globe is
+      # written literally to show up locally too.
       hostname = {
-        ssh_only = true;
-        format = "[$ssh_symbol$hostname]($style) ";
+        ssh_only = false;
+        format = "[🌐 $hostname]($style) ";
         style = "bold yellow";
       };
     };
