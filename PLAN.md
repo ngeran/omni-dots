@@ -504,8 +504,9 @@ laptop (run ONCE; same look as nixos-btw: globe + name everywhere):
 
 # PLAN — nix-community cache: the trusted key that never matched the cache
 
-Status: **built (2026-12-04), `omni-apply` and the commit stay with the user** — a separate plan appended
-below the Starship one, which stays as it is.
+Status: **built and reviewed (2026-12-04); the key fix is committed (`95368ff`), `omni-apply` and the commit
+of the comment reword stay with the user** — a separate plan appended below the Starship one, which stays
+as it is.
 Date: 2026-12-04
 Session scope: one key in `core/default.nix`; gates + evidence.
 
@@ -553,8 +554,9 @@ you fix them"; then the choice "Replace key, apply now".
       — 2026-12-04: both exit 0 (T2).
 - [ ] N3 After `omni-apply` (user): `nix store verify --store https://nix-community.cachix.org/ --no-contents
       /nix/store/zakpbz2ymns1xpzfdiap9j6s4hyd4h38-source` (base16's source, in the cache) exits 0 with the live
-      `/etc/nix/nix.conf`. Baseline with the old key: "path … is untrusted", exit 2 (2026-12-04). The next
-      `omni-apply` prints no such warning.
+      `/etc/nix/nix.conf`. Baseline with the old key: "path … is untrusted", exit 2 (2026-12-04). `omni-apply` runs
+      under the daemon it is about to replace, so the applying run itself may still print the warning; the first
+      nix command after it prints none.
 
 ## Files to touch
 
@@ -565,9 +567,11 @@ you fix them"; then the choice "Replace key, apply now".
 ## Steps
 
 #### T1. Replace the key in `core/default.nix`
-- [x] edit — 2026-12-04: the key line and a 3-line comment above the list; nothing else in the file
-      (`git diff --cached -- core/default.nix`: 4 added / 1 removed). Untouched, before and after alike: the
-      generated `nix.conf` lists the cache.nixos.org key twice — a harmless duplicate list entry.
+- [x] edit — 2026-12-04: the key line and a comment above the list; nothing else in the file (committed in
+      `95368ff` as 4 added / 1 removed). The review's one nit reworded the comment to name the real cost of a
+      wrong key (the cache is never used): 4 lines now, 3 added / 2 removed, staged, not committed. Untouched,
+      before and after alike: the generated `nix.conf` lists the cache.nixos.org key twice — a harmless
+      duplicate list entry.
 #### T2. Gates: `git add` the file, `nix flake check`, toplevel build into `/tmp/opencode/nix-community-key/result`
 - [x] gates — 2026-12-04: `nix flake check` exit 0, 0 "ignoring substitute" lines, "all checks passed!"
       (flake-check.log); toplevel build exit 0 →
@@ -578,14 +582,22 @@ you fix them"; then the choice "Replace key, apply now".
       plumbing (`etc`, `nix.conf`, `system-units`, `unit-nix-daemon.service`, its restart trigger, the
       toplevel) — no package changes. The daemon restarts on switch: `nix-daemon.nix` in nixpkgs 26.11 sets
       `restartTriggers = [ config.environment.etc."nix/nix.conf".source ]`, and the trigger is among the 6.
+      Re-run after the comment reword: both gates exit 0 again and the build lands on the same store path
+      (`flake-check-2.log`, `build-2.log`) — a comment does not change the built system.
 #### T3. Reviewer on the diff
-- [ ] reviewer
+- [x] reviewer — 2026-12-04: no blocker, no should-fix, one nit (the comment's "breaks nothing visibly" hid
+      the cost: the cache is never used, so paths get built or fetched instead) → applied, see T1. Everything
+      else confirmed against the evidence files: key value, built `nix.conf`, closure diff 6 / 6, scope (no
+      other stale key in the repo), and replace-instead-of-append is safe because the old key never validated
+      anything.
 #### T4. The user applies; N3
 - [ ] `omni-apply` + N3
 
 ## After the plan (user)
 
 - [ ] `omni-apply`
-- [ ] Commit in `~/.omni-nix`
+- [x] Commit the key fix in `~/.omni-nix` — `95368ff Fix warnings` (it also took the first version of this
+      section)
+- [ ] Commit the comment reword: `core/default.nix` is staged, this ledger update is unstaged
 - Rollback: `sudo nixos-rebuild switch --rollback` (or put the old key back — that only brings the warnings
   back; nothing is built from it).
