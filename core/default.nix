@@ -53,9 +53,12 @@
         "https://cache.nixos.org"
         "https://nix-community.cachix.org"
       ];
+      # The nix-community key has to be the one published at https://nix-community.org/cache
+      # (checked 2026-12-04). Any other key breaks nothing visibly: Nix just drops every
+      # substitute from that cache with a "not signed by any of the keys" warning per path.
       trusted-public-keys = [
         "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
-        "nix-community.cachix.org-1:mB9FSh9qfPWdQMj6QzdK7H6YhKSpexVfOlIVS+gzrfY="
+        "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       ];
 
       # Emergency disk valve: if free space on / ever drops below this, the

@@ -499,3 +499,93 @@ laptop (run ONCE; same look as nixos-btw: globe + name everywhere):
 - [x] `omni-apply` — done 2026-12-04.
 - [x] Commit in `~/.omni-nix` — `94a85c9 Starship Remote Fix`; the ledger edits made after it are uncommitted.
 - Rollback: `sudo nixos-rebuild switch --rollback` (or set `ssh_only = true` again).
+
+---
+
+# PLAN — nix-community cache: the trusted key that never matched the cache
+
+Status: **built (2026-12-04), `omni-apply` and the commit stay with the user** — a separate plan appended
+below the Starship one, which stays as it is.
+Date: 2026-12-04
+Session scope: one key in `core/default.nix`; gates + evidence.
+
+## Goal
+
+No more `warning: ignoring substitute for '/nix/store/<hash>-source' from 'https://nix-community.cachix.org',
+as it's not signed by any of the keys in 'trusted-public-keys'` on `omni-apply` and `nix flake check`.
+
+## Background (2026-12-04, checked before touching anything)
+
+User, verbatim, with the `omni-apply` output pasted (7 such warnings): "I am also getting these warnings can
+you fix them"; then the choice "Replace key, apply now".
+
+- One place configures the cache and its key: `core/default.nix` (`nix.settings`). The generated
+  `/etc/nix/nix.conf` shows the same two values. No `~/.config/nix/nix.conf`, no `nixConfig` in the flake,
+  `accept-flake-config = false`.
+- The key in the repo (since `3e447ce`, 2026-08-08),
+  `nix-community.cachix.org-1:mB9FSh9qfPWdQMj6QzdK7H6YhKSpexVfOlIVS+gzrfY=`, is not the key the cache signs
+  with. The cache publishes `nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=`
+  (https://nix-community.org/cache and the Cachix API record of the cache, field `publicSigningKeys`).
+- Proof with Nix's own verifier, offline: one narinfo + nar of the cache saved in `/tmp/opencode/nbcache/`;
+  `nix store verify --store file:///tmp/opencode/nbcache --option trusted-public-keys <key> <path>` →
+  published key: exit 0; repo key: "path … is untrusted", exit 2.
+- The warned paths are flake inputs that nix-community caches — stylix, nixvim, flake-parts (both revisions),
+  flake-utils, systems, base16 — matched by `narHash` (narinfo `NarHash` == the node's `narHash` in
+  `flake.lock`). Nix 2.35.6 tries to substitute a locked input first and falls back to GitHub when that
+  fails (`--debug`: "substitution of input 'github:nix-community/stylix/…' failed … no substituter that can
+  build it", then the GitHub fetch). So the warnings were harmless and the builds correct; the cache was
+  just never used.
+- Live, through the daemon, the key passed for one command only: `nix flake check` with the repo key →
+  4 warnings, "all checks passed!" (`/tmp/opencode/flake-check-baseline.log`); the same command with the
+  published key added through `--option trusted-public-keys …` → 0 warnings, `copying path '…-source' from
+  'https://nix-community.cachix.org'` ×4 (stylix, nixvim, flake-parts ×2), "all checks passed!"
+  (`/tmp/opencode/flake-check-newkey.log`). Those four paths are in the local store since then, which is
+  why the warning count of `nix flake check` is no longer a discriminating check — N1 and N3 are.
+
+## Acceptance criteria
+
+- [x] N1 The BUILT `/etc/nix/nix.conf` carries the published key (and no longer the old one), and that exact
+      value passes Nix's verifier against the live cache.
+      — 2026-12-04: the built `etc/nix/nix.conf`, line 16, carries the published key and not the old one;
+      that exact value, cut from the file, handed to `nix store verify --store https://nix-community.cachix.org/
+      --no-contents` → base16's source verifies (exit 0) — the path the live config still calls "untrusted".
+- [x] N2 Gates: `nix flake check` + toplevel build (no sudo) exit 0.
+      — 2026-12-04: both exit 0 (T2).
+- [ ] N3 After `omni-apply` (user): `nix store verify --store https://nix-community.cachix.org/ --no-contents
+      /nix/store/zakpbz2ymns1xpzfdiap9j6s4hyd4h38-source` (base16's source, in the cache) exits 0 with the live
+      `/etc/nix/nix.conf`. Baseline with the old key: "path … is untrusted", exit 2 (2026-12-04). The next
+      `omni-apply` prints no such warning.
+
+## Files to touch
+
+| File | Change |
+| --- | --- |
+| `~/.omni-nix/core/default.nix` | `trusted-public-keys`: the nix-community key → the one the cache publishes; a comment above says where the key has to come from and what a wrong one does |
+
+## Steps
+
+#### T1. Replace the key in `core/default.nix`
+- [x] edit — 2026-12-04: the key line and a 3-line comment above the list; nothing else in the file
+      (`git diff --cached -- core/default.nix`: 4 added / 1 removed). Untouched, before and after alike: the
+      generated `nix.conf` lists the cache.nixos.org key twice — a harmless duplicate list entry.
+#### T2. Gates: `git add` the file, `nix flake check`, toplevel build into `/tmp/opencode/nix-community-key/result`
+- [x] gates — 2026-12-04: `nix flake check` exit 0, 0 "ignoring substitute" lines, "all checks passed!"
+      (flake-check.log); toplevel build exit 0 →
+      `/nix/store/y2k8r3q6g4ws0kyxj9af33dh63lci2rv-nixos-system-nixos-btw-26.11.20261129.113c616`
+      (`/tmp/opencode/nix-community-key/result`, build.log). That build still printed 3 warnings (base16,
+      flake-utils, systems): it ran under the RUNNING system's `/etc/nix/nix.conf`, which keeps the old key
+      until `omni-apply`. Closure diff vs `/run/current-system`: 6 store paths added / 6 removed, all system
+      plumbing (`etc`, `nix.conf`, `system-units`, `unit-nix-daemon.service`, its restart trigger, the
+      toplevel) — no package changes. The daemon restarts on switch: `nix-daemon.nix` in nixpkgs 26.11 sets
+      `restartTriggers = [ config.environment.etc."nix/nix.conf".source ]`, and the trigger is among the 6.
+#### T3. Reviewer on the diff
+- [ ] reviewer
+#### T4. The user applies; N3
+- [ ] `omni-apply` + N3
+
+## After the plan (user)
+
+- [ ] `omni-apply`
+- [ ] Commit in `~/.omni-nix`
+- Rollback: `sudo nixos-rebuild switch --rollback` (or put the old key back — that only brings the warnings
+  back; nothing is built from it).
