@@ -381,7 +381,9 @@ popup title `SOFTWARE`, captions `APPLICATIONS` / `FLAKE-PINNED`, summary "EVERY
 
 # PLAN — Starship: the `🌐 <hostname>` label in every shell on `nixos-btw`
 
-Status: **in progress (2026-12-04)** — a separate plan appended below the mddog one, which stays as it is.
+Status: **built, committed and applied (2026-12-04)** — a separate plan appended below the mddog one, which
+stays as it is. The user committed as `94a85c9 Starship Remote Fix` and ran `omni-apply`; what is left is the
+look in a real new terminal window (S4, the user's eyes).
 Date: 2026-12-04
 Session scope: one small config change in `modules/apps/essentials.nix`; gates + evidence. `omni-apply` and
 the commit stay with the user.
@@ -404,8 +406,12 @@ after the diagnosis the choices "Globe + name everywhere" and "Now, in this sess
   `[hostname]` block.
 - `$ssh_symbol` is empty outside an ssh session: `ssh_only = false` with the unchanged format renders
   `nixos-btw ~ ❯` locally. So the globe has to be written literally to show up everywhere.
-- Out of scope: a plain prompt on a machine ssh'd INTO from nixos-btw comes from that machine's own
-  software (no Starship there). Nothing in this repo changes another machine's prompt.
+- Out of scope: a label-less prompt on a machine ssh'd INTO from nixos-btw comes from that machine's own
+  Starship config. Nothing in this repo changes another machine's prompt. Confirmed 2026-12-04 for the
+  machine the user actually meant, `nikos@10.0.0.59` (Omarchy): its stock `~/.config/starship.toml` has no
+  `[hostname]` section and no `$hostname` in `format`, so it shows `~ ❯` locally and over ssh. The fix lives
+  on that machine (see "Omarchy laptop" below); tested here on a byte-exact copy of upstream's config
+  (`/tmp/opencode/starship-hostname/laptop-test.toml`): `🌐 <hostname> … ❯` with and without ssh variables.
 
 ## Acceptance criteria
 
@@ -421,6 +427,13 @@ after the diagnosis the choices "Globe + name everywhere" and "Now, in this sess
       (`/tmp/opencode/starship-hostname/result`, build.log). Closure diff vs `/run/current-system`: 8 store
       paths added / 8 removed, all derived from the starship config — no other package changes.
 - [ ] P3 After `omni-apply` (user): a NEW local terminal shows `🌐 nixos-btw ~ ❯`; an ssh login still does.
+      — 2026-12-04, after the user's `omni-apply`: `/run/current-system` =
+      `/nix/store/dz1ranacmy1gfkr6yv75wr615qaanasn-nixos-system-nixos-btw-26.11.20261129.113c616` (the build of
+      this plan; the committed tree evaluates to the same path); deployed `~/.config/starship.toml` →
+      `/nix/store/2pq0km0zfgd476z17y8hx40gr1awh9yx-starship-config` renders `🌐 nixos-btw ~ ❯` with and without
+      ssh variables; a fresh interactive login shell in a local environment (`TERM=xterm-ghostty`, no ssh
+      variables) has `starship_precmd` defined. NOT observed: a real new terminal window (none was open) — S4.
+      The user's own evidence after applying: `🌐 nixos-btw .omni-nix main ❯` on nixos-btw.
 
 ## Files to touch
 
@@ -436,15 +449,53 @@ after the diagnosis the choices "Globe + name everywhere" and "Now, in this sess
       locally and over ssh. Control (`starship-optC.toml`: `ssh_only = false` with the old format) →
       `nixos-btw ~ ❯` locally, which is why the globe is written literally.
 #### S2. Gates: `git add` the file, `nix flake check`, toplevel build into `/tmp/opencode/starship-hostname/result`
-- [x] gates — 2026-12-04: the file is staged (the flake reads the index), `nix flake check` exit 0, toplevel
-      build exit 0; logs in `/tmp/opencode/starship-hostname/`.
+- [x] gates — 2026-12-04: `nix flake check` exit 0, toplevel build exit 0; logs in
+      `/tmp/opencode/starship-hostname/`. The file was staged so the commit would have it — not because the
+      flake needs it: on Nix 2.35.6 a flake copies tracked files from the WORKTREE (the index only lists which
+      files are tracked; checked with `builtins.getFlake` → the evaluated `-source` tree). The unstaged,
+      unrelated `home/artcraft/versions.json` bumps were therefore in the evaluation too; the closure diff (P2)
+      shows the running system already had exactly those apps. They went into the user's commit `94a85c9`.
 #### S3. Reviewer on the diff
-- [ ] reviewer
+- [x] 1 NIT, fixed — 2026-12-04 (session ses_dbed69de2ffe3IzwQ99vrytBhk): no BLOCKER, no SHOULD-FIX. NIT: the
+      S2 line said "the flake reads the index" — imprecise (see S2), reworded after checking the evaluated
+      source tree. The reviewer could not byte-diff the old PLAN.md content (no shell): closed here — the first
+      378 lines are identical to `d90419e:PLAN.md` (`cmp`), `git diff d90419e 94a85c9 --numstat` → PLAN.md
+      72 added / 0 removed, essentials.nix 8 added / 7 removed.
 #### S4. The user applies and looks
-- [ ] `omni-apply`, then a new local terminal and an ssh login show `🌐 nixos-btw ~ ❯`
+- [ ] `omni-apply` done 2026-12-04 (`/run/current-system` = the build of this plan); open: the look in a new
+      local terminal window and in an ssh login — the user's eyes
+
+## Omarchy laptop (`nikos@10.0.0.59`) — handed to the user 2026-12-04, not part of this repo
+
+User, verbatim after applying: "did not work 🌐 nixos-btw .omni-nix main ❯ ssh nikos@10.0.0.59 … ~ ❯" — the
+label-less prompt is the laptop's own stock Omarchy config (see Background). Commands for a shell ON the
+laptop (run ONCE; same look as nixos-btw: globe + name everywhere):
+
+    sed -i 's|^format = "\[\$directory|format = "$hostname[$directory|' ~/.config/starship.toml
+    printf '\n[hostname]\nssh_only = false\nformat = "[🌐 $hostname]($style) "\nstyle = "bold yellow"\n' \
+      >> ~/.config/starship.toml
+
+- Takes effect at the next prompt (Starship re-reads the config every time).
+- Globe + name only over ssh instead: `ssh_only = true` and `format = "[$ssh_symbol$hostname]($style) "`.
+- A first attempt had a stray `^` in the sed REPLACEMENT → `^format = …`, an invalid TOML key; Starship then
+  prints `ERROR … Unable to parse the config file` and falls back to its default prompt. Caught by rendering
+  the result here before the commands were given out.
+- Rollback: restore the line to `format = "[$directory$git_branch$git_status]($style)$character"` and delete
+  the appended `[hostname]` block (last 5 lines).
+- Run the two commands ONCE (the exact lines above were re-run on a fresh copy of upstream's file,
+  `t2.toml`: one changed `format` line, one appended block, `🌐 nixos-btw … ❯` with and without ssh
+  variables). A second run (`t3.toml`) appends a second `[hostname]` block: Starship then prints
+  `ERROR … Unable to parse the config file … duplicate key` and falls back to its default prompt. If that
+  happens, delete BOTH appended blocks (the last 10 lines) instead of 5.
+- Upstream facts checked the same day: `config/starship.toml` (no hostname), `install/config/config.sh`
+  (`cp -R ~/.local/share/omarchy/config/* ~/.config/` → `~/.config/starship.toml` is a plain copy).
+  Upstream now lives at `omacom/omarchy` (default branch `quattro`): its `bin/omarchy-update` copies no
+  shipped config, so an update should leave the edit alone; `omarchy reinstall-configs` (resets from
+  `/etc/skel`) and `omarchy refresh-config starship.toml` (backup as `.bak.<timestamp>`) do replace the
+  file. The numbered migration scripts were not audited, and the laptop's Omarchy version is unknown.
 
 ## After the plan (user)
 
-- `omni-apply` (everything is built and in the store).
-- Commit in `~/.omni-nix` (this PLAN.md section included).
+- [x] `omni-apply` — done 2026-12-04.
+- [x] Commit in `~/.omni-nix` — `94a85c9 Starship Remote Fix`; the ledger edits made after it are uncommitted.
 - Rollback: `sudo nixos-rebuild switch --rollback` (or set `ssh_only = true` again).
