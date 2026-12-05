@@ -71,12 +71,12 @@
     # committed Cargo.lock), pinned to a release tag like netwatch: the project
     # is weeks old and already shipped a breaking release, so its version moves
     # only when this tag does (`omni-update` leaves it alone). Its Linux build
-    # needs two test overrides — see modules/apps/mddog.nix. The SOFTWARE bar
+    # needs three test overrides — see modules/apps/mddog.nix. The SOFTWARE bar
     # popup (plugin nikos.artcraft) reports a newer release
     # (home/artcraft/versions.json, kind "flake"): to take it, bump THIS tag,
     # build, then omni-apply.
     mddog = {
-      url = "github:qu8n/mddog/v1.6.0";
+      url = "github:qu8n/mddog/v1.11.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

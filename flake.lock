@@ -228,16 +228,16 @@
         "nixpkgs-26_05-darwin": "nixpkgs-26_05-darwin"
       },
       "locked": {
-        "lastModified": 1795806798,
-        "narHash": "sha256-Dl/NNIojDZyiZdW1YZU7dxgBo0PPlx8x7HWqbG132RA=",
+        "lastModified": 1796442218,
+        "narHash": "sha256-gDMy0z36asaxRiFtV5KWh8XhabWpMl7NftkB6hrDesY=",
         "owner": "qu8n",
         "repo": "mddog",
-        "rev": "613da6d37a62ed931156552ac5c544892ba68c93",
+        "rev": "4e5a447f81425de8c82327dee9d77c823e76bd58",
         "type": "github"
       },
       "original": {
         "owner": "qu8n",
-        "ref": "v1.6.0",
+        "ref": "v1.11.0",
         "repo": "mddog",
         "type": "github"
       }
