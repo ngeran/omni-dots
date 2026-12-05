@@ -166,6 +166,7 @@
           bash diff regex
           scss svelte vue       # web stack beyond css/tsx
           latex                 # math blocks inside markdown ($...$)
+          rust                  # Rust sources (the LSP is under lsp.servers)
         ];
       };
 
@@ -268,6 +269,19 @@
             # `hl` is the global the hypr lua config wrapper provides
             # (hl.env, hl.exec_cmd, ...) — tell the LSP it exists.
             settings.diagnostics.globals = [ "vim" "hl" ];
+          };
+
+          # Rust: the toolchain (cargo, rustc, rust-analyzer) comes from the project's
+          # devShell (templates/rust → rust-toolchain.toml), so nothing is installed here.
+          # installCargo / installRustc = false only dismiss nixvim's warning; without
+          # `cargo` on PATH nvim does not start the server at all, so a loose .rs file
+          # outside a project shows "[rust_analyzer] cargo not found." (by design).
+          # packageFallback: the project's own rust-analyzer is used when it has one.
+          rust_analyzer = {
+            enable = true;
+            installCargo = false;
+            installRustc = false;
+            packageFallback = true;
           };
         };
         # LSP Specific Shortcuts

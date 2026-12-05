@@ -13,7 +13,7 @@ Nix flake + direnv dev-shell workflow, and how to start fresh ones.
 
 ## How it works (30-second version)
 
-- Language toolchains (node, python, hugo, tailwind) are **never** global.
+- Language toolchains (node, python, hugo, tailwind, rust) are **never** global.
 - Each project ships a `flake.nix` with a `devShell` listing its tools.
 - `direnv` loads that shell automatically when you `cd` in, and unloads on `cd` out.
 - `nix-direnv` caches the evaluation, so loading is instant after the first time.
@@ -27,6 +27,7 @@ Ready scaffolds live in the flake as **per-stack templates**:
 | `#react`  | vite devShell + nginx image + justfile |
 | `#hugo`   | hugo devShell + nginx image + justfile |
 | `#llm`    | GPU fine-tuning devShell + justfile (python + uv, CUDA and Triton wired) |
+| `#rust`   | rust devShell + justfile — the toolchain comes from `rust-toolchain.toml` |
 | `#dev`    | kitchen-sink devShell only (node/python/hugo/tailwind) — the default |
 
 `#python`/`#react`/`#hugo` go beyond a devShell: they build a **reproducible OCI
@@ -34,9 +35,11 @@ image with Nix** (no Dockerfile) and smoke-test it locally in docker (`just test
 
 ```bash
 mkdir my-app && cd my-app && git init
-nix flake init -t ~/.omni-nix#python    # or #react / #hugo / #dev / #llm
-git add flake.nix .envrc justfile app   # #python/#react. #hugo → use `site/` (no app/); #dev → just flake.nix .envrc
+nix flake init -t ~/.omni-nix#python    # or #react / #hugo / #rust / #dev / #llm
+git add flake.nix .envrc justfile app   # #python/#react #hugo → use `site/` (no app/); #dev → just flake.nix .envrc
                                         # #llm → flake.nix flake.lock .envrc pyproject.toml uv.lock .python-version justfile scripts
+                                        # #rust → `git add .` (flake.lock + rust-toolchain.toml must be tracked too); no image,
+                                        #        so skip `just build && just test` and run `cargo run` instead
 direnv allow
 
 # build + docker smoke test (load, run, curl /):
@@ -50,7 +53,7 @@ Prerequisites, all wired by this repo: docker (starts at boot —
 
 - `omni-apply` has been run (installs `direnv` + `nix-direnv`, bash hook).
 - You've **logged out and back in** once (so the bash hook is active).
-- Templates available: `nix flake init -t ~/.omni-nix#python` (or `#react` / `#hugo` / `#dev` / `#llm`).
+- Templates available: `nix flake init -t ~/.omni-nix#python` (or `#react` / `#hugo` / `#rust` / `#dev` / `#llm`).
 
 ## The two golden rules (breaking these = silent failure)
 
@@ -246,6 +249,44 @@ echo 'theme = "PaperMod"' >> hugo.toml
 hugo server -D
 ```
 
+## 🦀 Rust (`#rust`)
+
+```bash
+# 1. a new project: devShell + hello crate, no global install
+mkdir my-app && cd my-app && git init
+nix flake init -t ~/.omni-nix#rust
+
+# 2. activate (flake.lock and rust-toolchain.toml must be tracked too):
+git add . && direnv allow
+
+# 3. build + run, then tests, clippy and rustfmt:
+cargo run
+just test && just check
+```
+
+**The compiler version lives in one file:** `rust-toolchain.toml`. Nix reads
+it (`flake.nix` → the `rust-overlay` input), fetches that toolchain into
+`/nix/store` — shared by every project on the same version, nothing lands in
+`~/.rustup`. On machines without Nix, rustup reads the same file unchanged.
+
+```toml
+[toolchain]
+channel = "stable"   # or an exact "1.100.1", or a dated nightly like "nightly-2026-12-01"
+```
+
+- Switch version → edit `channel`, then `direnv allow`. `"stable"` is frozen
+  by `flake.lock`; to move it forward:
+  `nix flake update rust-overlay && direnv allow`.
+- Crates with C dependencies (`openssl-sys`, `ring`, …) → the shell already
+  ships a C linker (`cc` comes with every devShell), `pkg-config` and
+  `openssl`. Add other libraries to `packages` in `flake.nix`.
+- First load only: the toolchain (about 1.3 GiB in the store — `minimal`
+  profile + `rustfmt`, `clippy`, `rust-analyzer`, `rust-src`) is not in the
+  Nix binary cache. Nix downloads it from `static.rust-lang.org` (about
+  20 seconds here, hello-world build included); after that it is reused.
+- Editor: nvim highlights Rust and starts `rust-analyzer`
+  (`modules/apps/nixvim/default.nix`).
+
 ## 🧠 LLM / GPU projects (`#llm`)
 
 ```bash
@@ -287,6 +328,8 @@ just gpu-check       # six PASS lines: torch import, driver library, device, bf1
 | Symptom | Cause / fix |
 |---|---|
 | `python3` / `node` "not found" inside the project | `flake.nix` not git-tracked → `git add flake.nix .envrc`, then `direnv allow`. Or the flake failed to eval — run `nix develop` to see the error. |
+| `error: Path 'rust-toolchain.toml' in the repository … is not tracked by Git` | `#rust` project: the toolchain file is untracked → `git add rust-toolchain.toml`, then `direnv allow`. |
+| `[rust_analyzer] cargo not found.` and no Rust code analysis in nvim | The file is outside a `#rust` project, so no toolchain is on PATH. Open the file from inside the project (direnv loads the shell). |
 | `direnv: error .envrc is blocked` | You edited `.envrc` — re-run `direnv allow`. |
 | `externally-managed-environment` (pip) | You ran system `pip`. Use `uv` → the project `.venv` (`uv pip install ...`). |
 | Native node addon errors after a Node bump | `npm rebuild` (or `rm -rf node_modules && npm install`). |
@@ -304,6 +347,8 @@ git add flake.nix flake.lock .envrc
 
 - `flake.nix` + `flake.lock` → pin the exact toolchain (reproducibility).
 - `.envrc` → the direnv trigger.
+- Rust only: `rust-toolchain.toml` → the compiler version. Nix reads it, so it
+  must be tracked just like `flake.lock`.
 - `.venv/`, `node_modules/`, `.direnv/` → **never** commit (the template's
   `.gitignore` already excludes them).
 

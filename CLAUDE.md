@@ -17,12 +17,86 @@ A NixOS + Home Manager **flake** that defines a single machine, `nixos-btw` (x86
 ## Build & deploy
 
 ```bash
-omni-apply      # alias (defined in home/default.nix): sudo nixos-rebuild switch --flake ~/.omni-nix#nixos-btw
+omni-apply      # alias (defined in home/default.nix): sudo nixos-rebuild switch --flake ~/.omni-nix/#$(cat /etc/hostname)
+omni-update     # alias (home/default.nix): nix flake update of ALL inputs, then the same switch.
 ```
+
+`omni-update` is the sledgehammer: it moves every input at once (nixpkgs included) and switches with no check in between. To update one input, run `nix flake update <input>` and go through the checks below.
 
 - **Flakes evaluate from the git index.** A new or modified `.nix` file — or anything under `configs/` — is invisible to the build until `git add`-ed. This is the #1 cause of "my change did nothing."
 - **The home directory is NOT a git repository.** It once was, and it leaked an entire browser profile to GitHub (committed `~/.config/chromium/` → cookies, passwords). It was abandoned. **Always scope git to a specific repo** (`git -C ~/.omni-nix …`), never bare `git …` from `~`. Never commit cache, browser profiles, shell history, or `~/.config/chromium` / `~/.cache`.
-- No tests/lint beyond `nixos-rebuild`. `nixos-rebuild dry-activate` tests without switching; `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel` checks evaluation without sudo.
+- **The check, run after every step, in this order.** The builder runs 1–5 and then stops; `omni-apply` and the commit are the user's.
+  1. `git -C ~/.omni-nix add <changed files>` — nothing below sees a file that is not staged.
+  2. `nix flake check` (from the repo root) — evaluation; must end with `all checks passed!`.
+  3. `mkdir -p /tmp/opencode/<task> && nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel -L -o /tmp/opencode/<task>/result` — the whole system, built without sudo, nothing switched.
+  4. The closure diff — what the change really adds and removes:
+     ```bash
+     cd /tmp/opencode/<task> && nix path-info -r /tmp/opencode/<task>/result | sort > new && nix path-info -r /run/current-system | sort > old
+     comm -13 old new   # added
+     comm -23 old new   # removed
+     ```
+     Give `result` its full path: a bare `result` is read as a flake reference and fails with `cannot find flake 'flake:result'`.
+  5. The `reviewer` subagent on `git -C ~/.omni-nix diff --cached`.
+- Rollback: `sudo nixos-rebuild switch --rollback`. `nixos-rebuild dry-activate` still works as a no-switch activation test.
+
+## File map
+
+Where things are, so nobody has to rediscover it. Paths are real (checked 2026-12-05 with `/tmp/opencode/ledger-prune/check-map.sh`); the *why* is in the sections below.
+
+| I want to add or change… | Edit |
+|---|---|
+| a system package or service | the matching file in `modules/`; a new file must be imported in `hosts/desktop/default.nix` |
+| a dev or AI/agent CLI | `modules/apps/dev-tools.nix`, or one file per CLI in `modules/apps/ai-tools/` (imported by `dev-tools.nix`) |
+| a user-level package | the `home.packages` list of the matching home module (`modules/apps/essentials.nix`, `programming.nix`, …); a new module is imported in `home/default.nix` |
+| anything in the editor | `modules/apps/nixvim/default.nix` — one file: plugins, LSP, keymaps, theme bridge |
+| an ingested app config | `configs/` + `home/dotfiles.nix`; the workflow is in `README.md` |
+| a flake input | `flake.nix` `inputs`, then `nix flake update <input>` |
+| a project template | `templates/` + a `templates.<name>` block in `flake.nix` + a row in `DEV-ENVIRONMENTS.md` |
+| the `omni-*` aliases | `home/default.nix` |
+
+| File | Job |
+|---|---|
+| `flake.nix` | inputs, `templates.*`, the one `nixosConfigurations.nixos-btw` |
+| `flake.lock` | pinned input revisions |
+| `core/default.nix` | base system: bootloader, timezone, networking, nix settings, the `nikos` user, `stateVersion` |
+| `hosts/desktop/default.nix` | wiring hub for everything system-level; Hyprland, XDG portals, nix-ld, mounts |
+| `hosts/desktop/hardware-configuration.nix` | generated — hands off |
+| `home/default.nix` | wiring hub for everything user-level; the `omni-*` aliases |
+| `home/apps.nix` | cursor, GTK/Qt theme, dark mode |
+| `home/artcraft/` | ArtCraft apps pinned in `versions.json`; `artcraft-check` / `artcraft-upgrade` |
+| `home/chromium.nix` | Chromium + its flags |
+| `home/devshell.nix` | direnv + nix-direnv (project shells) |
+| `home/dotfiles.nix` | deploys `configs/` into `~/.config` |
+| `home/git.nix` | git identity (`~/.config/git/config`) |
+| `home/hypridle.nix` | hypridle as a systemd user unit |
+| `home/quickshell.nix` | the quickshell package |
+| `home/stylix.nix` | the Stylix palette seed for Quickshell |
+| `home/velocity.nix` | imports the Velocity HM module from `~/.config/quickshell` |
+| `modules/apps/essentials.nix` | Z.ai gateway env, `configure-claude`, theme-seed activation scripts, Starship prompt |
+| `modules/apps/programming.nix` | cross-project foundations — no language toolchains, those live in project shells |
+| `modules/apps/nixvim/default.nix` | the whole Neovim config |
+| `modules/apps/video-editing.nix` | DaVinci Resolve + Blender |
+| `modules/apps/claude.nix` | Claude Code + the skills in `configs/claude-skills/` |
+| `modules/apps/opencode.nix` | OpenCode: providers, MCP servers, config deployed from `configs/opencode/` |
+| `modules/apps/junos-mcp/` | read-only Junos MCP server (`default.nix` + `server.py`) |
+| `modules/apps/mddog.nix` | mddog, from its tag-pinned upstream flake |
+| `modules/audio.nix` · `bluetooth.nix` · `fonts.nix` · `ssh.nix` | what the names say |
+| `modules/ghost-drive.nix` | suppresses the MSI monitor's fake 22 KB USB disk |
+| `modules/greetd.nix` | tuigreet → `start-hyprland` |
+| `modules/matugen.nix` · `stylix.nix` | runtime / build-time wallpaper → palette (see the theming pipeline) |
+| `modules/nvidiagpu-compute.nix` · `ollama.nix` | NVIDIA driver + CUDA / Ollama on demand |
+| `modules/pwnagotchi.nix` · `serial-access.nix` | USB-gadget ethernet host side / uaccess on the serial devices |
+| `modules/vpn.nix` · `vnc.nix` | WireGuard + Tailscale / TigerVNC viewer — for the Velocity bar plugins |
+| `modules/apps/desktop-apps.nix` | desktop applications |
+| `modules/apps/dev-tools.nix` · `ai-tools/` | dev tools; one file per dev CLI (jq, yq, uv, tmux, git-delta, docker-compose, websocat) |
+| `modules/apps/file-manager.nix` · `virtualization.nix` · `wallpaper-engine.nix` | Thunar / libvirt + docker / animated wallpapers |
+| `modules/apps/imagemagick.nix` · `ghostscript.nix` · `sniffnet.nix` · `hashcat.nix` · `netwatch.nix` | what the names say |
+| `configs/` | `fastfetch/`, `tmux/` (whole dir, read-only), `hypr/` (per file, dir stays writable), `opencode/`, `claude-skills/` |
+| `templates/` | project starters: python, react, hugo, astro, llm, rust, dev (the default) |
+| `wallpaper.jpg` | the Stylix palette source |
+| `README.md` · `DEV-ENVIRONMENTS.md` · `CLEAN-INSTALL.md` | ingestion workflow + bootstrap / direnv + templates guide / wipe-and-reinstall walkthrough |
+| `WORKFLOW.md` | older general NixOS guide — where it disagrees with this file, this file wins |
+| `PLAN.md` · `docs/plan-archive.md` | live ledger (open items + the plan in progress) / finished plans |
 
 ## Architecture: three layers + a module pool
 
@@ -33,7 +107,7 @@ omni-apply      # alias (defined in home/default.nix): sudo nixos-rebuild switch
 3. **`home/`** — Home Manager config for user `nikos`. `home/default.nix` is the wiring hub: it imports the home-level siblings (`apps.nix`, `quickshell.nix`, `artcraft/`, `velocity.nix`, `hypridle.nix`, `chromium.nix`, `stylix.nix`, `git.nix`, `dotfiles.nix`, `devshell.nix`) and the home modules under `modules/apps/` (`essentials.nix`, `programming.nix`, `nixvim/default.nix`, `video-editing.nix`, `claude.nix`, `opencode.nix`, `junos-mcp`, `mddog.nix` — the Markdown viewer from the upstream flake, carrying the two test overrides its Linux build needs). **Add a new user-space module by importing it here.**
 
 **`modules/`** — shared pool, split by which layer consumes them:
-- System modules (imported in `hosts/desktop/default.nix`): `audio.nix` (PipeWire+WirePlumber), `bluetooth.nix`, `nvidiagpu-compute.nix` (NVIDIA driver/CUDA only), `ollama.nix` (on-demand local LLM — CUDA, models on `/mnt/INLAND-500GB`), `ghost-drive.nix` (usb-storage quirk that kills the MSI monitor's fake 22 KB disk), `virtualization.nix` (libvirt+docker), `greetd.nix` (tuigreet → `start-hyprland`), `file-manager.nix` (Thunar), `stylix.nix`, `matugen.nix`, `fonts.nix`, `ssh.nix`, `apps/desktop-apps.nix`, `apps/dev-tools.nix` (which also imports `apps/ai-tools/` — one file per AI/agent-dev CLI: jq, yq, uv, tmux, git-delta, docker-compose, websocat), plus the smaller ones (`apps/wallpaper-engine.nix`, `apps/imagemagick.nix`, `apps/ghostscript.nix`, `apps/sniffnet.nix`, `apps/hashcat.nix`, `apps/netwatch.nix`, `pwnagotchi.nix`, `serial-access.nix`) and `inputs.velocity.nixosModules` (velocity-lock's PAM service).
+- System modules (imported in `hosts/desktop/default.nix`): `audio.nix` (PipeWire+WirePlumber), `bluetooth.nix`, `nvidiagpu-compute.nix` (NVIDIA driver/CUDA only), `ollama.nix` (on-demand local LLM — CUDA, models on `/mnt/INLAND-500GB`), `ghost-drive.nix` (usb-storage quirk that kills the MSI monitor's fake 22 KB disk), `apps/virtualization.nix` (libvirt+docker), `greetd.nix` (tuigreet → `start-hyprland`), `apps/file-manager.nix` (Thunar), `stylix.nix`, `matugen.nix`, `fonts.nix`, `ssh.nix`, `apps/desktop-apps.nix`, `apps/dev-tools.nix` (which also imports `apps/ai-tools/` — one file per AI/agent-dev CLI: jq, yq, uv, tmux, git-delta, docker-compose, websocat), plus the smaller ones (`apps/wallpaper-engine.nix`, `apps/imagemagick.nix`, `apps/ghostscript.nix`, `apps/sniffnet.nix`, `apps/hashcat.nix`, `apps/netwatch.nix`, `pwnagotchi.nix`, `serial-access.nix`) and `inputs.velocity.nixosModules` (velocity-lock's PAM service).
 
 **Home-level modules (siblings under `home/`):**
 - `apps.nix` — cursor (`home.pointerCursor`, Bibata), GTK theme/icon-theme/cursor-theme, Qt platform theme, and dark mode (`dconf org/gnome/desktop/interface color-scheme = prefer-dark`). *Previously listed as orphaned — it is now imported and is what fixed cursor/icons/dark-mode.*

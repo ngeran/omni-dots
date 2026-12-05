@@ -1,0 +1,30 @@
+# =========================================================================
+# rust — dev → check → test recipes (toolchain from rust-toolchain.toml)
+# =========================================================================
+# devShell only: no image, no docker smoke test. The compiler version is NOT
+# set in flake.nix — edit rust-toolchain.toml, then `direnv allow`.
+# The first load downloads the toolchain into the Nix store; projects that
+# name the same channel reuse it.
+# =========================================================================
+set shell := ["bash", "-c"]
+
+# Build and run the debug binary.
+run:
+    cargo run
+
+# Compile and run the tests.
+test:
+    cargo test
+
+# Lint (clippy) and check the formatting without changing anything.
+check:
+    cargo clippy
+    cargo fmt --check
+
+# Apply rustfmt to the sources.
+fmt:
+    cargo fmt
+
+# Drop into the devShell manually (direnv does this automatically on cd).
+shell:
+    nix develop

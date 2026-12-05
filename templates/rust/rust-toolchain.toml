@@ -1,0 +1,26 @@
+# =========================================================================
+# Rust toolchain — the one place this project's compiler version is set.
+# =========================================================================
+# Read by Nix (flake.nix → rust-overlay) and, unchanged, by rustup on machines
+# without Nix. Nothing is installed globally and nothing lands in ~/.rustup:
+# Nix fetches the toolchain into the store, where every project that names the
+# same channel shares it.
+#
+# Pick ONE channel:
+#   channel = "stable"                the latest stable in the locked rust-overlay
+#   channel = "1.100.1"               an exact version
+#   channel = "nightly-2026-12-01"    a dated nightly (date it — bare "nightly" moves)
+#
+# "stable" is frozen by flake.lock. To move to a newer one:
+#     nix flake update rust-overlay && direnv allow
+#
+# `profile = "minimal"` skips the offline docs, which are by far the largest
+# download. To get them, add "rust-docs" to components. `rust-src` is the
+# standard library's source — rust-analyzer needs it (without it `println!`
+# shows up as an unresolved macro).
+# Reference: https://rust-lang.github.io/rustup/overrides.html#the-toolchain-file
+# =========================================================================
+[toolchain]
+channel = "stable"
+profile = "minimal"
+components = [ "rustfmt", "clippy", "rust-analyzer", "rust-src" ]

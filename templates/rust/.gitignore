@@ -1,0 +1,6 @@
+result
+result-*
+.direnv/
+
+# Cargo build output — rebuilt from the sources by `cargo build`.
+/target/
