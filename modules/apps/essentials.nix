@@ -134,8 +134,9 @@ in
       command_timeout = 200;
       # An explicit top-level `format` replaces starship's whole default
       # prompt, so a module that is not listed here is never drawn. $hostname
-      # leads: the same user is on every machine, so the hostname is the only
-      # thing that says which one this prompt belongs to.
+      # leads so an ssh session always names the machine; in a local shell the
+      # hostname module is hidden (see ssh_only below) and $hostname expands
+      # to nothing, so the prompt starts at $directory.
       format = "$hostname[$directory$git_branch$git_status]($style)$character";
 
       character = {
@@ -173,14 +174,15 @@ in
         deleted = "";
       };
 
-      # Names the machine in every shell, the local desktop ones included, so
-      # the prompt reads the same at the desk and over ssh. ssh_only is
-      # starship's default (true); written out so the choice is visible. It
-      # keys off the SSH_CONNECTION / SSH_CLIENT / SSH_TTY variables, and
-      # $ssh_symbol is only filled when one of them is set, so the globe is
-      # written literally to show up locally too.
+      # Names the machine only inside an ssh session: at your own desk you
+      # already know where you are, so the label is noise there. ssh_only
+      # (starship's default, written out so the choice is visible) keys off
+      # SSH_CONNECTION / SSH_CLIENT / SSH_TTY and skips the whole module —
+      # globe included — when none is set, which also empties $hostname in
+      # the top-level format. The globe stays written literally so the remote
+      # label never depends on starship's $ssh_symbol default.
       hostname = {
-        ssh_only = false;
+        ssh_only = true;
         format = "[🌐 $hostname]($style) ";
         style = "bold yellow";
       };

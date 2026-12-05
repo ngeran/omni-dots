@@ -504,9 +504,8 @@ laptop (run ONCE; same look as nixos-btw: globe + name everywhere):
 
 # PLAN — nix-community cache: the trusted key that never matched the cache
 
-Status: **built and reviewed (2026-12-04); the key fix is committed (`95368ff`), `omni-apply` and the commit
-of the comment reword stay with the user** — a separate plan appended below the Starship one, which stays
-as it is.
+Status: **applied 2026-12-04 08:40 and verified live; key fix committed in `95368ff`, comment reword in
+`9caaee9`** — a separate plan appended below the Starship one, which stays as it is.
 Date: 2026-12-04
 Session scope: one key in `core/default.nix`; gates + evidence.
 
@@ -552,11 +551,20 @@ you fix them"; then the choice "Replace key, apply now".
       --no-contents` → base16's source verifies (exit 0) — the path the live config still calls "untrusted".
 - [x] N2 Gates: `nix flake check` + toplevel build (no sudo) exit 0.
       — 2026-12-04: both exit 0 (T2).
-- [ ] N3 After `omni-apply` (user): `nix store verify --store https://nix-community.cachix.org/ --no-contents
+- [x] N3 After `omni-apply` (user): `nix store verify --store https://nix-community.cachix.org/ --no-contents
       /nix/store/zakpbz2ymns1xpzfdiap9j6s4hyd4h38-source` (base16's source, in the cache) exits 0 with the live
       `/etc/nix/nix.conf`. Baseline with the old key: "path … is untrusted", exit 2 (2026-12-04). `omni-apply` runs
       under the daemon it is about to replace, so the applying run itself may still print the warning; the first
       nix command after it prints none.
+      — 2026-12-04, after the user's `omni-apply` (switch at 08:40:24, daemon restarted 08:40:25,
+      `/run/current-system` = the `y2k8r3q6…` build, `/etc/nix/nix.conf` line 16 carries the new key): the
+      verify command exits 0. The situation the warning came from, replayed live: `nix copy --from
+      https://nix-community.cachix.org <base16's source>` → "copying path … from
+      'https://nix-community.cachix.org'", exit 0, 0 warnings (`copy-live.log`); the same copy with the old
+      key forced back through `--option trusted-public-keys` → "error: cannot add path … because it lacks a
+      signature by a trusted key", exit 1 (`copy-oldkey.log`). The cache is used now, not just tolerated.
+      base16's source is in the local store since that test. `nix flake check --debug` proves nothing here:
+      it never asks for the inputs that were missing (`flake-check-live.log`: no copy, no warning).
 
 ## Files to touch
 
@@ -569,7 +577,7 @@ you fix them"; then the choice "Replace key, apply now".
 #### T1. Replace the key in `core/default.nix`
 - [x] edit — 2026-12-04: the key line and a comment above the list; nothing else in the file (committed in
       `95368ff` as 4 added / 1 removed). The review's one nit reworded the comment to name the real cost of a
-      wrong key (the cache is never used): 4 lines now, 3 added / 2 removed, staged, not committed. Untouched,
+      wrong key (the cache is never used): 4 lines now, 3 added / 2 removed, committed in `9caaee9`. Untouched,
       before and after alike: the generated `nix.conf` lists the cache.nixos.org key twice — a harmless
       duplicate list entry.
 #### T2. Gates: `git add` the file, `nix flake check`, toplevel build into `/tmp/opencode/nix-community-key/result`
@@ -582,8 +590,10 @@ you fix them"; then the choice "Replace key, apply now".
       plumbing (`etc`, `nix.conf`, `system-units`, `unit-nix-daemon.service`, its restart trigger, the
       toplevel) — no package changes. The daemon restarts on switch: `nix-daemon.nix` in nixpkgs 26.11 sets
       `restartTriggers = [ config.environment.etc."nix/nix.conf".source ]`, and the trigger is among the 6.
-      Re-run after the comment reword: both gates exit 0 again and the build lands on the same store path
-      (`flake-check-2.log`, `build-2.log`) — a comment does not change the built system.
+      Re-run after the comment reword: `nix flake check` exit 0 again (`flake-check-2.log`), the rebuild
+      exited 0 (`build-2.log`) and the rebuilt closure is identical to the one before the reword (`built.txt`
+      vs `built-2.txt`: 2459 paths each, 0 differing, toplevel `y2k8r3q6…` in both) — a comment does not
+      change the built system.
 #### T3. Reviewer on the diff
 - [x] reviewer — 2026-12-04: no blocker, no should-fix, one nit (the comment's "breaks nothing visibly" hid
       the cost: the cache is never used, so paths get built or fetched instead) → applied, see T1. Everything
@@ -591,13 +601,108 @@ you fix them"; then the choice "Replace key, apply now".
       other stale key in the repo), and replace-instead-of-append is safe because the old key never validated
       anything.
 #### T4. The user applies; N3
-- [ ] `omni-apply` + N3
+- [x] `omni-apply` + N3 — 2026-12-04 08:40, N3 passes (evidence there)
+
+## After the plan (user)
+
+- [x] `omni-apply` — 2026-12-04 08:40
+- [x] Commit the key fix in `~/.omni-nix` — `95368ff Fix warnings` (it also took the first version of this
+      section)
+- [x] Commit the comment reword — `9caaee9 Updated` (it also took the ledger as it stood then)
+- [ ] Commit the closing ledger lines (this edit)
+- Rollback: `sudo nixos-rebuild switch --rollback` (or put the old key back — that only brings the warnings
+  back; nothing is built from it).
+
+---
+
+# PLAN — Starship: hostname label only over ssh (reversal of the always-on label)
+
+Status: **built (2026-12-04); `omni-apply` and the commits stay with the user** — a separate plan appended
+below the nix-community one, which stays as it is.
+Date: 2026-12-04
+Session scope: one flag + two comments in `modules/apps/essentials.nix`, plus the laptop's stock
+`starship.toml` (outside this flake, edited over ssh with a backup); gates + evidence.
+
+## Goal
+
+Local shell on `nixos-btw`: no hostname label — at your own desk you know where you are. Shell over ssh
+(either direction, e.g. `ssh nikos@10.0.0.59`): the prompt names the machine the session runs on.
+
+## Background (2026-12-04)
+
+User, verbatim: "startship config is oposite of what I need when i am on NixOS i know where i am i do not
+need to see it like we have it now 🌐 nixos-btw .omni-nix main ❯ - i want to know the host that I am when i
+ssh for example to ssh nikos@10.0.0.59"; then "you can use nikos / manolis1 = ssh nikos@10.0.0.59"
+(ssh access to the laptop; the password itself is not written down anywhere in this repo).
+
+- The always-on label is the Option B change of the first starship plan (`ssh_only = false`, literal `🌐`
+  inside the module format) in `modules/apps/essentials.nix`.
+- Starship skips the whole hostname module when `ssh_only = true` and none of `SSH_CONNECTION` /
+  `SSH_CLIENT` / `SSH_TTY` is set: the module format (globe included) is not drawn and `$hostname` in the
+  top-level format expands to nothing, so the prompt starts at `$directory`. This is the pre-Option-B
+  behaviour the first plan's background recorded (`~ ❯` locally, `🌐 nixos-btw ~ ❯` over ssh).
+- The laptop (10.0.0.59, hostname `omarchy`, Omarchy/Arch — not managed by this flake) still runs the
+  stock `~/.config/starship.toml`: no `$hostname` in the top-level format and no `[hostname]` section, so
+  it shows no name even when ssh'd into. The commands offered in the first plan were never run — verified
+  over ssh 2026-12-04 (file matches upstream Omarchy byte for byte).
+
+## Acceptance criteria
+
+- [x] A1 The BUILT `starship.toml` has `ssh_only = true`; `starship prompt` from it without ssh variables
+      → no label (starts with the directory); with `SSH_CONNECTION` set → `🌐 nixos-btw …`.
+      — 2026-12-04: the closure's `/nix/store/440ibagqhf8qqc4if0xkp155si2yd3ls-starship-config`, line 36
+      `ssh_only = true`; renders: without ssh variables → `.omni-nix main  ❯` (label count 0), with
+      `SSH_CONNECTION` → `🌐 nixos-btw .omni-nix main  ❯` (label count 1).
+- [x] A2 Laptop `~/.config/starship.toml` (backup kept): `$hostname` leads the top-level format and a
+      `[hostname]` section with `ssh_only = true` renders `🌐 omarchy …` over ssh, plain locally on the
+      laptop.
+      — 2026-12-04, over ssh: backup `starship.toml.bak.1796469188`; line 3 leads with `$hostname`;
+      `[hostname]` at lines 34-37. Renders in a scratch git repo: no ssh variables → `tmp.<dir> master ❯`;
+      `SSH_CONNECTION` → `🌐 omarchy tmp.<dir> master ❯` (exactly one `omarchy`).
+- [x] A3 Gates: `nix flake check` + toplevel build (no sudo) exit 0.
+      — 2026-12-04: both exit 0 (U3).
+- [ ] A4 (user, eyes) After `omni-apply`: a real local terminal on `nixos-btw` shows no label; an ssh
+      session into either machine shows it.
+
+## Files to touch
+
+| File | Change |
+| --- | --- |
+| `~/.omni-nix/modules/apps/essentials.nix` | hostname module: `ssh_only = false` → `true`; rewrite its comment and the top-level `format` comment for the reversed choice |
+| `10.0.0.59:~/.config/starship.toml` (outside this repo) | backup first; prepend `$hostname` to the top-level format; append `[hostname]` (`ssh_only = true`, literal-globe format, `bold yellow`) |
+
+## Steps
+
+#### U1. Repo edit in `modules/apps/essentials.nix`
+- [x] edit — 2026-12-04: `ssh_only = false` → `true` (one line) and the two comments that had described
+      the reversed choice (top-level `format` comment, hostname-module comment). Nothing else in the file;
+      staged (`diff.txt` in the evidence dir).
+#### U2. Laptop edit over ssh: backup, format line, section, render proof both ways
+- [x] laptop — 2026-12-04: backup first (`~/.config/starship.toml.bak.1796469188`), then line 3 →
+      `format = "$hostname[$directory$git_branch$git_status]($style)$character"` and `[hostname]`
+      appended (`ssh_only = true`, literal-globe format, `bold yellow`). One self-inflicted bug, caught by
+      the render proof: the first `sed` pattern `^format = "\[` also matched git_branch's format and
+      prefixed `$hostname` there (line 16) — restored to `[$branch]($style) `. Final grep: `$hostname`
+      appears only on line 3 and inside `[hostname]`.
+#### U3. Gates: `git add` the file, `nix flake check`, toplevel build into `/tmp/opencode/starship-ssh-only/result`, render both ways
+- [x] gates — 2026-12-04: `nix flake check` exit 0, 0 warnings, `all checks passed!` (flake-check.log);
+      toplevel build exit 0 →
+      `/nix/store/b69vbk2q7pld1kpq260622zqfqv5dvxc-nixos-system-nixos-btw-26.11.20261129.113c616`
+      (build.log; only warning: `Git tree … is dirty`). First render attempt was void (`find` located no
+      `starship.toml` under `result`, so `STARSHIP_CONFIG=""` fell back to starship's built-in default
+      prompt) — redone against the config actually in the build's closure,
+      `/nix/store/440ibagqhf8qqc4if0xkp155si2yd3ls-starship-config`: without ssh variables →
+      `.omni-nix main  ❯` (label count 0); with `SSH_CONNECTION` → `🌐 nixos-btw .omni-nix main  ❯`
+      (label count 1).
+#### U4. Reviewer on the diff
+- [ ] reviewer — BLOCKED 2026-12-04: the reviewer subagent failed with the account limit exhausted
+      (\"Weekly/Monthly Limit Exhausted. Your limit will reset at 2026-12-06 03:00:26\"). Launch it after
+      that time; the diff, evidence and renders above are unchanged.
+#### U5. The user applies; A4
+- [ ] `omni-apply` + real terminal
 
 ## After the plan (user)
 
 - [ ] `omni-apply`
-- [x] Commit the key fix in `~/.omni-nix` — `95368ff Fix warnings` (it also took the first version of this
-      section)
-- [ ] Commit the comment reword: `core/default.nix` is staged, this ledger update is unstaged
-- Rollback: `sudo nixos-rebuild switch --rollback` (or put the old key back — that only brings the warnings
-  back; nothing is built from it).
+- [ ] Commit in `~/.omni-nix`
+- Rollback: `sudo nixos-rebuild switch --rollback`; on the laptop restore `~/.config/starship.toml.bak.<timestamp>`.
