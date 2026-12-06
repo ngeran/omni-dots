@@ -22,17 +22,19 @@
     };
 
     # --- HOME MANAGER ---
-    # No release-26.11 branch yet (2026-11-29); master tracks the new stable.
-    # Switch the URL to release-26.11 once it exists.
+    # release-26.11 tracks the running release. It was cut after 26.11 shipped
+    # (2026-12-06), so master would now carry 26.12-era changes that this
+    # nixpkgs has not caught up with.
     home-manager = {
-      url = "github:nix-community/home-manager/master";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # --- STYLIX ---
-    # Same as home-manager: no release-26.11 branch yet (2026-11-29).
+    # Same branch policy as home-manager. Its release-26.11 tip is the very
+    # commit we already ran from master, so this is a URL change, not a jump.
     stylix = {
-      url = "github:nix-community/stylix/master";
+      url = "github:nix-community/stylix/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

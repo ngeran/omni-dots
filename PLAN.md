@@ -237,3 +237,65 @@ global, every project ships its own shell.
 ## After the plan (user)
 - [ ] `omni-apply`
 - [ ] commit in `~/.omni-nix`
+
+---
+
+# PLAN — input refresh: weekly channel + home-manager/stylix `release-26.11` (`nixos-btw`)
+
+Status: **built** (2026-12-06) — check, toplevel and closure diff passed; `omni-apply`, the reboot
+and the commit stay with the user.
+Date: 2026-12-06
+Session scope: the regular package-update question. Two jobs: take the week of `nixos-26.11`
+channel updates, and switch home-manager/stylix from `master` to their new `release-26.11`
+branches — the follow-up both inputs' comments have asked for since 2026-11-29.
+
+## Goal
+
+Stay current on the channel and end the `master` ride now that stable branches exist, with
+zero evaluation warnings and a closure diff that holds no surprises.
+
+## Why now
+- `git ls-remote` on 2026-12-06: `nix-community/home-manager` has `release-26.11` (`5c6bfac9`),
+  `nix-community/stylix` has `release-26.11` — its tip is `34822163`, the exact commit already locked
+  from `master`, so stylix is a URL change only.
+- Staying on `master` now means 26.12-era module changes against a 26.11 nixpkgs — the
+  mismatch the original upgrade deliberately avoided by using `master` before the branches
+  existed.
+
+## Steps
+
+#### 1. Switch the URLs in `flake.nix`
+- `home-manager` → `github:nix-community/home-manager/release-26.11`; stylix ditto. Comments
+  rewritten with the why (branch cut after release; master would now run ahead of the
+  channel).
+- [x] done — 2026-12-06
+
+#### 2. `nix flake update`
+- [x] done — 2026-12-06: moved `nixpkgs` `113c616` (26.11beta tarball URL) → `dd3cfcaf`
+  (`26.11.937`, the channel head the 2026-12-05 plan cites), `home-manager` `5f5abf5e` (master)
+  → `5c6bfac9` (release-26.11), `nixos-hardware` `24cfdc1f` → `14eac95b`, `claude-code`
+  `6ad63a0c` → `e49d9b4d`, `velocity` → the checkout HEAD `b75efb3f` (moved since 11-28).
+  stylix unchanged (`34822163` = its release tip); netwatch/mddog stay on their tags; nixvim
+  stays `070b345d` (already upstream main head from the 2026-12-05 plan).
+
+#### 3. Gates
+- Check: `nix flake check` exit 0; toplevel build exit 0; zero `evaluation warning:` lines;
+  `nix store diff-closures` against `/run/current-system`.
+- [x] holds — 2026-12-06: check exit 0; built
+  `/nix/store/h93hxl26p618jaglq8jmczc988ivanlk-nixos-system-nixos-btw-26.11.20261203.dd3cfca`
+  with 0 warnings; closure diff (`/tmp/opencode/update1206/diff.txt`): linux/initrd
+  7.3.6 → 7.3.7, nvidia-open rebuilt for 7.3.7 (same 620.73.04), chromium
+  158.0.8127.88 → .107, claude 2.1.269 → 2.1.337, flatpak 1.18.4 → 1.18.6, nodejs-slim
+  26.13.1 → 26.14.0, uv 0.13.9 → 0.13.10. Nothing removed, nothing else moved.
+
+#### 4. Reviewer
+- [x] done — 2026-12-06: clean — URLs well-formed and lock-consistent; comments accurate;
+  ledger honest; two grammar/wording nits in PLAN.md only, no code finding (both fixed).
+  Reviewer's shell was denied; verified from the staged files.
+
+## After the plan (user)
+- The kernel moves (7.3.6 → 7.3.7), so this one **needs a reboot** after `omni-apply`
+  (NVIDIA module is rebuilt for the new kernel; driver version unchanged).
+- `sudo nixos-rebuild dry-activate --flake ~/.omni-nix/#$(cat /etc/hostname)` → `omni-apply`
+  → `systemctl reboot`; rollback as usual.
+- [ ] user applies, reboots and commits
