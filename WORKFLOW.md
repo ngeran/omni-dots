@@ -8,10 +8,12 @@ Complete guide for making changes to your NixOS + Home Manager flake.
 
 **Nix flakes evaluate from the Git index, NOT the working tree.**
 
-Any new file or unstaged change is **invisible** to `omni-apply`. You must `git add` before rebuilding, or your changes will be ignored.
+Any new file or unstaged change is **invisible** to `omni-apply` — in this repo. (The `velocity` input is the exception; see below.) You must `git add` before rebuilding, or your changes will be ignored.
 
 **Why you see:** `warning: Git tree '/home/nikos/.omni-nix' is dirty`  
 **It means:** You have unstaged changes that Nix is ignoring.
+
+**One input works differently: `velocity`** (`~/.config/quickshell`, the Quickshell rice). It is a flake *input*, and Nix serves inputs from the commit pinned in `flake.lock` — never from the working tree, staged or not. `omni-apply` and `omni-update` therefore carry `--override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1"`, which reads its tracked + staged files instead. So for the bar: `git -C ~/.config/quickshell add <changed-files>`, then `omni-apply`. A plain `nix build` / `nix flake check` without that flag still evaluates the pinned commit.
 
 **Always do this:**
 ```bash

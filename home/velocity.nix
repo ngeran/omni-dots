@@ -12,7 +12,8 @@
   #   - the rice fonts (Doto, Space Grotesk/Mono, nerd symbols)
   #   - the velocity-cliphist systemd user unit (+ the wayland gate)
   #   - THE bar unit: quickshell-bar (velocity owns it — quickshell.nix no
-  #     longer defines it; environment.lua's explicit start stays as a no-op)
+  #     longer defines it; NO Install section, so environment.lua's
+  #     post-import `systemctl --user start` is its only start path)
   #   - ~/.config/hypr/velocity-binds.lua — rendered from the keybinds single
   #     source (tools/keybinds-default.json); hyprland.lua requires it after
   #     keybindings.lua, which keeps only the non-velocity binds now

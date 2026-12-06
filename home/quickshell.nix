@@ -6,9 +6,12 @@
   # velocity flake's HM module (P3: the rice ships its own unit, its wayland
   # gate, cliphist, fonts and keybinds; see home/velocity.nix). The stale
   # quickshell-settings unit (second process, deleted in P2) is gone with it.
-  # environment.lua's `systemctl --user start quickshell-bar …` line stays:
-  # starting an already-active unit is a no-op, and it still covers the
-  # rollback path if programs.velocity is ever disabled again.
+  # environment.lua's `systemctl --user start quickshell-bar …` is the bar's
+  # ONLY start path: the velocity unit ships without an Install section
+  # (2026-12-06) so that this line — it runs after the session env is
+  # imported — is what starts the bar, with HYPRLAND_INSTANCE_SIGNATURE.
+  # Before that the unit's default.target start won the race on every login
+  # and the bar ran without it.
   programs.quickshell = {
     enable = true;
 

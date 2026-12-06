@@ -69,7 +69,7 @@ If the user edits the plan, treat the edited version as authoritative.
 
 When the change touches the flake (`~/.omni-nix`), the plan's Tests section must name the tier:
 
-- **Evaluation only** (no sudo): `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel`
+- **Evaluation only** (no sudo): `nix build --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1" .#nixosConfigurations.nixos-btw.config.system.build.toplevel` — the override makes `velocity` evaluate from its working tree, exactly like `omni-apply` does (see `CLAUDE.md`, Build & deploy).
 - **Test without switching**: `nixos-rebuild dry-activate`
 - **Apply**: the user runs `omni-apply` themselves — propose it, never run it for them.
 

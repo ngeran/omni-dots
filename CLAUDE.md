@@ -17,18 +17,19 @@ A NixOS + Home Manager **flake** that defines a single machine, `nixos-btw` (x86
 ## Build & deploy
 
 ```bash
-omni-apply      # alias (defined in home/default.nix): sudo nixos-rebuild switch --flake ~/.omni-nix/#$(cat /etc/hostname)
-omni-update     # alias (home/default.nix): nix flake update of ALL inputs, then the same switch.
+omni-apply      # alias (defined in home/default.nix): sudo nixos-rebuild switch --flake ~/.omni-nix/#$(cat /etc/hostname) --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1"
+omni-update     # alias (home/default.nix): nix flake update of ALL inputs, then the same switch (same override).
 ```
 
 `omni-update` is the sledgehammer: it moves every input at once (nixpkgs included) and switches with no check in between. To update one input, run `nix flake update <input>` and go through the checks below.
 
 - **Flakes evaluate from the git index.** A new or modified `.nix` file — or anything under `configs/` — is invisible to the build until `git add`-ed. This is the #1 cause of "my change did nothing."
 - **The home directory is NOT a git repository.** It once was, and it leaked an entire browser profile to GitHub (committed `~/.config/chromium/` → cookies, passwords). It was abandoned. **Always scope git to a specific repo** (`git -C ~/.omni-nix …`), never bare `git …` from `~`. Never commit cache, browser profiles, shell history, or `~/.config/chromium` / `~/.cache`.
+- **velocity is an input, and inputs come from the lock.** `~/.config/quickshell` is the `velocity` input. Nix serves a locked `git+file` input from the commit in `flake.lock` and never reads its working tree. That is why `omni-apply`, `omni-update` and checks 2–3 pass `--override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1"`: it reads velocity's tracked + staged files (`git -C ~/.config/quickshell add <changed files>`; no commit needed) and is never written to the lock. Without the flag a velocity change passes every check and never reaches the system (2026-12-06).
 - **The check, run after every step, in this order.** The builder runs 1–5 and then stops; `omni-apply` and the commit are the user's.
   1. `git -C ~/.omni-nix add <changed files>` — nothing below sees a file that is not staged.
-  2. `nix flake check` (from the repo root) — evaluation; must end with `all checks passed!`.
-  3. `mkdir -p /tmp/opencode/<task> && nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel -L -o /tmp/opencode/<task>/result` — the whole system, built without sudo, nothing switched.
+  2. `nix flake check --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1"` (from the repo root) — evaluation; must end with `all checks passed!`.
+  3. `mkdir -p /tmp/opencode/<task> && nix build --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1" .#nixosConfigurations.nixos-btw.config.system.build.toplevel -L -o /tmp/opencode/<task>/result` — the whole system, built without sudo, nothing switched.
   4. The closure diff — what the change really adds and removes:
      ```bash
      cd /tmp/opencode/<task> && nix path-info -r /tmp/opencode/<task>/result | sort > new && nix path-info -r /run/current-system | sort > old

@@ -45,7 +45,14 @@
       # Rebuild from the EXACT locked inputs — this never pulls anything new.
       # The host is derived from /etc/hostname, NOT hardcoded (the flake used
       # to define a second host, dell3440 — removed 2026-10-31).
-      omni-apply = "sudo nixos-rebuild switch --flake ~/.omni-nix/#$(cat /etc/hostname)";
+      # One exception, on purpose: velocity (the quickshell rice) is read from
+      # its WORKING TREE — tracked + staged files — not from the commit pinned
+      # in flake.lock. Nix 2.35 serves a locked git+file input from the lock
+      # and never looks at the working tree, so a velocity change passed every
+      # check and never reached the system (2026-12-06, bar start path). The
+      # override is per command, pulls nothing, and is never written to the
+      # lock. The gate commands in CLAUDE.md carry the same flag.
+      omni-apply = "sudo nixos-rebuild switch --flake ~/.omni-nix/#$(cat /etc/hostname) --override-input velocity \"git+file:///home/nikos/.config/quickshell?dirty=1\"";
       # Update everything, MANUALLY, when you decide (~monthly is plenty).
       # Moves flake.lock to the latest commit of each input branch
       # (nixos-26.11, nixos-hardware master, nixvim main, ...) and rebuilds.
@@ -54,7 +61,10 @@
       #   sudo nixos-rebuild switch --rollback   (or older entry in boot menu)
       # Bisect a bad update per-input:
       #   nix flake lock --update-input <name>   (e.g. nixpkgs, nixvim)
-      omni-update = "nix flake update --flake ~/.omni-nix/ && sudo nixos-rebuild switch --flake ~/.omni-nix/#$(cat /etc/hostname)";
+      # Same velocity override as omni-apply, so both aliases deploy the
+      # same velocity: the update re-pins velocity only when its tree is
+      # clean, and the switch still builds the working tree.
+      omni-update = "nix flake update --flake ~/.omni-nix/ && sudo nixos-rebuild switch --flake ~/.omni-nix/#$(cat /etc/hostname) --override-input velocity \"git+file:///home/nikos/.config/quickshell?dirty=1\"";
     };
   };
 

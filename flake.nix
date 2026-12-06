@@ -83,9 +83,13 @@
     # -- VELOCITY (the quickshell bar/settings rice) --
     # The live config dir IS its own flake: HM module (tools, fonts, cliphist
     # unit, keybinds single source) + NixOS module (velocity-lock PAM).
-    # git+file fetches the repo's TRACKED files — a brand-new file is
-    # invisible to omni-apply until it is `git add`-ed (staging alone is
-    # enough; no commit needed). Dirty tracked files are picked up as-is.
+    # Nix serves this input from the commit pinned in flake.lock; it never
+    # reads the working tree, staged or not (Nix 2.35 — a `?dirty=1` on the
+    # URL is dropped again the first time the tree is clean and the lock is
+    # written). omni-apply, omni-update and the gate commands in CLAUDE.md
+    # therefore pass --override-input velocity "git+file:///…?dirty=1":
+    # that reads the tracked + STAGED files (`git add` a new file; no commit
+    # needed) and is never written to the lock.
     velocity = {
       url = "git+file:///home/nikos/.config/quickshell";
       # Follow the system nixpkgs: the flake only wraps node/git for the bar,

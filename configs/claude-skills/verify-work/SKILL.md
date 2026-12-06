@@ -19,7 +19,7 @@ Never claim a task is complete without evidence.
 
 Nix flake changes (`~/.omni-nix`):
 
-- **Evaluation only** (no sudo, safe to run directly): `nix build .#nixosConfigurations.nixos-btw.config.system.build.toplevel`
+- **Evaluation only** (no sudo, safe to run directly): `nix build --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1" .#nixosConfigurations.nixos-btw.config.system.build.toplevel` — the override makes `velocity` evaluate from its working tree, exactly like `omni-apply` does (see `CLAUDE.md`, Build & deploy).
 - **Test without switching** (user runs): `nixos-rebuild dry-activate`
 - **Apply** (user runs `omni-apply`): after switching, verify store symlinks landed (`ls -la` the deployed paths) and clean any stray `.backup` files.
 
