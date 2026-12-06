@@ -299,3 +299,70 @@ zero evaluation warnings and a closure diff that holds no surprises.
 - `sudo nixos-rebuild dry-activate --flake ~/.omni-nix/#$(cat /etc/hostname)` → `omni-apply`
   → `systemctl reboot`; rollback as usual.
 - [ ] user applies, reboots and commits
+
+---
+
+# PLAN — opencode 2.4.5 from upstream's source (`nixos-btw`)
+
+Status: **in progress** (2026-12-06) — first gate failed (upstream's pinned hash does not
+reproduce); fixed by calling the tag's nix files ourselves with the observed hash. Gate passed
+(step 3). `omni-apply` (and the reboot already required by the input-refresh plan above) stay
+with the user.
+Date: 2026-12-06
+Session scope: the user asked to update opencode. The 26.11 channel AND nixos-unstable both
+still ship 2.3.0 while upstream is 2.4.5 (2026-12-04), so the channel cannot provide this one.
+
+## Goal
+
+Run opencode 2.4.5 without giving up the one-nixpkgs property for anything that does not need
+it: pin upstream's source by tag (like netwatch and mddog) and build their two packaging files
+against our nixpkgs — with a documented removal condition (drop the pin when the channel ships
+2.4.x).
+
+## Steps
+
+#### 1. Upstream flake evaluates against our 26.11 nixpkgs
+- Check: test flake in /tmp/opencode/octest with `inputs.nixpkgs.follows = "nixpkgs"` over
+  `github:sst/opencode/v2.4.5`, `nix build --dry-run`.
+- [x] holds — 2026-12-06: exit 0; only 2 derivations to build (`opencode-node_modules-2.4.5`,
+  `opencode-2.4.5`), 5 cached paths fetched (bun 1.4.4 from the channel works as its toolchain).
+
+#### 2. Wire it in
+- `flake.nix`: input `opencode = github:sst/opencode/v2.4.5` + `follows`, comment with the why
+  and the drop condition; ONE-nixpkgs comment notes the live exception. `modules/apps/
+  opencode.nix`: header takes `inputs`; the let block calls the tag's own
+  `nix/node_modules.nix` (with `rev` + `hash` overrides) and `nix/opencode.nix` against our
+  nixpkgs — NOT the flake's `packages` output (see step 3's failure); `home.packages` uses the
+  resulting `opencodePkg`; the stale "straight from the channel" comment replaced.
+  `CLAUDE.md` nixpkgs line updated (also records the 2026-12-06 HM/stylix branch switch).
+- [x] done — 2026-12-06
+
+#### 3. Gates
+- Failure found first — 2026-12-06: consuming `inputs.opencode.packages.<system>.opencode`
+  failed the real build: upstream pins the x86_64-linux node_modules hash in `nix/hashes.json`
+  (`sha256-LhAICCt8…`) and the fetch produced `sha256-mdDpx06d…` instead. Not a bun-version
+  problem (their pinned nixpkgs has the same bun 1.4.4 as ours), and upstream's `main` has
+  since dropped `nix/` entirely — no newer hash to take. Fix: call the tag's
+  `nix/node_modules.nix` + `nix/opencode.nix` ourselves against our nixpkgs, passing the hash
+  observed on this machine (the mddog-style test override).
+- Check: `nix flake check` exit 0; toplevel build exit 0 with the velocity dirty-override;
+  zero `evaluation warning:` lines; opencode inside the new system = 2.4.5; closure diff
+  against the refresh build shows only the opencode jump.
+- [x] holds — 2026-12-06: with the observed-hash wiring, `nix flake check` exit 0; toplevel
+  build exit 0 (`/nix/store/i9w5nwk5jhfi00z1vqshndi3wppivzdq-…26.11.20261203.dd3cfca`,
+  `/tmp/opencode/update1206/build-oc2.log`), **zero** `evaluation warning:` lines, no hash
+  mismatch; closure contains `opencode-2.4.5+891bb1ba`; diff vs the refresh build is exactly
+  one line: `opencode: 2.3.0 → 2.4.5+891bb1ba, 8.1 MiB`.
+
+#### 4. Reviewer
+- [x] findings fixed — 2026-12-06: verdict "ship" (no blockers). Fixed its two in-scope nits:
+  PLAN.md status line said "rebuild running" after the gate had passed, and CLAUDE.md said
+  "comes from upstream's flake" where the code bypasses that flake's outputs (source pin +
+  observed-hash callPackage). Its third nit (CLAUDE.md model-name list predates the module's
+  current model set) is pre-existing docs drift, deferred to a docs pass.
+
+
+## After the plan (user)
+- Same apply sequence as the refresh plan; this rolls up into the same `omni-apply` + reboot.
+- If opencode 2.4.5 misbehaves: `sudo nixos-rebuild switch --rollback` restores 2.3.0.
+- [ ] user applies with the refresh plan and commits

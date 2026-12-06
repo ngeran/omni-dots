@@ -7,6 +7,9 @@
     # old extra pins bought us — Hyprland 0.57.2 + its version-coupled portal
     # 1.5.0, opencode 2.3.0, matugen 4.2.0 and davinci-resolve 21.1.2 — so those
     # apps follow the system lock and cannot drift away from it.
+    # (One live exception: opencode rides upstream's flake until the channel
+    # catches up with 2.4.x — see its input below.)
+
     # History: `nixpkgs-unstable` fed matugen/opencode/davinci/hyprland until
     # 26.11 caught up; a `nixpkgs-davinci` exact rev pinned Resolve 21.1.1
     # while the channel was older (Blackmagic rotated the 21.1 zip — see
@@ -79,6 +82,25 @@
     # build, then omni-apply.
     mddog = {
       url = "github:qu8n/mddog/v1.11.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    # -- OPENCODE (AI coding agent CLI) --
+    # sst/opencode: consumed as a SOURCE pin (same pattern as netwatch/mddog),
+    # tag v2.4.5, nixpkgs follows ours. We do NOT use its `packages` output:
+    # its pinned node_modules hash does not reproduce (checked 2026-12-06 with
+    # the SAME bun 1.4.4 on their pinned nixpkgs and ours — specified
+    # sha256-LhAICCt8…, got sha256-mdDpx06d…), and upstream's main has since
+    # dropped the flake, so there is no newer hash to take. Instead
+    # modules/apps/opencode.nix calls the tag's own nix/node_modules.nix and
+    # nix/opencode.nix against OUR nixpkgs with the observed hash — the
+    # mddog-style test override. Why the pin exists: that day the 26.11
+    # channel AND nixos-unstable both still shipped 2.3.0 while upstream was
+    # on 2.4.5. `omni-update` re-resolves this tag; a version bump is a
+    # one-line tag change here. When the channel catches up, drop the pin
+    # like the 2026-11-29 cleanup above.
+    opencode = {
+      url = "github:sst/opencode/v2.4.5";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

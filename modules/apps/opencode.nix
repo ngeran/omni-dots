@@ -13,10 +13,32 @@
 #
 # Global plugins: TokenEconomizer (microsoft/TokenEconomizer) is loaded from a
 # clone under ~/github/ai-plugins, not vendored here — see the link at the end.
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, inputs, ... }:
 
 let
   isSupported = pkgs.stdenv.hostPlatform.system == "x86_64-linux";
+
+  # opencode comes from UPSTREAM (github:sst/opencode, pinned to the v2.4.5
+  # tag in flake.nix) since 2026-12-06: the 26.11 channel AND nixos-unstable
+  # both still shipped 2.3.0 while upstream was on 2.4.5. We call the tag's
+  # own nix/node_modules.nix + nix/opencode.nix against OUR nixpkgs instead
+  # of taking the flake's `packages` output, because that output's pinned
+  # node_modules hash does not reproduce (same bun 1.4.4 on their pinned
+  # nixpkgs and ours — specified sha256-LhAICCt8…, got sha256-mdDpx06d…;
+  # upstream's main has dropped the flake since, so no newer hash exists).
+  # The hash below is what this machine's fetch of the tag's bun.lock
+  # actually produced. History: the release-26.05 pin shipped 1.15.10, which
+  # silently failed every Z.ai call (turns look hung — the error only lands
+  # in the log, not the UI), and the z.ai coding-plan gateway gates on
+  # client version ("OpenCode 1.18.0 or newer"; auth itself passes — see
+  # ~/.local/share/opencode/log). 2.4.5 is well past it.
+  node_modules = pkgs.callPackage "${inputs.opencode}/nix/node_modules.nix" {
+    rev = "891bb1ba"; # the v2.4.5 tag commit — upstream's version suffix
+    hash = "sha256-mdDpx06d+ua9sjCe5WP1Y+e2CiO0ucWsORkNVeZ/+3g=";
+  };
+  opencodePkg = pkgs.callPackage "${inputs.opencode}/nix/opencode.nix" {
+    inherit node_modules;
+  };
 
   # Clones of AI/agent GitHub repos live OUTSIDE this flake (the user's
   # convention), so they can be updated with `git pull` without a rebuild.
@@ -26,23 +48,14 @@ let
   # binds 127.0.0.1:11434 only, and on this box `localhost` may resolve to
   # ::1 first, which would refuse the connection.
   ollamaBase = "http://127.0.0.1:11434/v1";
-
-  # opencode comes straight from the channel since 2026-11-29 (26.11 ships
-  # 2.3.0, so the old nixpkgs-unstable override was dropped). The z.ai
-  # coding-plan gateway gates on client version — "OpenCode 1.18.0 or newer is
-  # required to use the free tier" (auth itself passes; see
-  # ~/.local/share/opencode/log) — and 2.3.0 is well past it. History: the
-  # release-26.05 pin shipped 1.15.10, which silently failed every Z.ai call
-  # (turns look hung — the error only lands in the log, not the UI), so
-  # 1.18.29 was taken from the unstable lock until the channel caught up.
 in
 {
   config = lib.mkIf isSupported {
-    # 1. Install the CLI (nixpkgs — pinned with the rest of the system),
+    # 1. Install the CLI (upstream flake, pinned to a tag — see the let block),
     #    plus node — the MCP servers below are npm-distributed and launch
     #    through npx by absolute store path (no PATH dependence).
     home.packages = [
-      pkgs.opencode
+      opencodePkg
       pkgs.nodejs
     ];
 
