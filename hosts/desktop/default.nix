@@ -189,6 +189,27 @@
   # the package itself).
   programs.hyprlock.enable = true;
 
+  # The line above silently switches on the NixOS hypridle module too (nixpkgs
+  # hyprlock.nix sets services.hypridle.enable = true), which installs the
+  # UPSTREAM unit in graphical-session.target.wants — a SECOND start path for a
+  # daemon that home/hypridle.nix already starts from environment.lua, after the
+  # session environment is imported. Hyprland 0.57 starts that target and its
+  # own `import-environment` as two concurrent spawns, so the target's start is
+  # NOT ordered after the import: a daemon it starts can run without
+  # HYPRLAND_INSTANCE_SIGNATURE, and hypridle's screen-off/wake `hyprctl` calls
+  # then fail silently (the race that broke the bar's workspace dots,
+  # 2026-12-06). Off: one daemon, one unit, one start path. The module was also
+  # the only source of the unit's PATH — home/hypridle.nix owns that now.
+  # mkForce because the module defines the flag plainly. hyprlock itself is
+  # unaffected: its PAM service and package come from programs.hyprlock.
+  services.hypridle.enable = lib.mkForce false;
+  # The disabled module also put the package on the system PATH; keep that, so
+  # this change touches ONLY the daemon's start path and no caller loses the
+  # binary. (system-path still gets a new store path — the entry moves in the
+  # list — and polkit restarts on every system-path change anyway, exactly as
+  # on any switch that adds or removes a system package.)
+  environment.systemPackages = [ pkgs.hypridle ];
+
   # velocity-lock's PAM service moved to the velocity flake's NixOS module
   # (imported at the top of this file — inputs.velocity.nixosModules.default,
   # P3). Same lockout logic as hyprlock above: the package/script alone wires

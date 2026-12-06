@@ -14,20 +14,47 @@
 #      the running daemon. (The ingested config is a plain read-only symlink;
 #      hypridle can read it directly — the cache copy was never needed.)
 #
-# The unit mirrors the quickshell-bar unit (owned by the velocity flake): it
-# is started EXPLICITLY by environment.lua's hyprland.start hook (after the
-# session environment has been imported into the systemd user manager) and has
-# NO Install section on purpose — on this host graphical-session.target is
-# never activated (Hyprland runs outside systemd), so binding to it would mean
-# the service never starts.
+# ONE START PATH. The unit mirrors the quickshell-bar unit (owned by the
+# velocity flake): it is started EXPLICITLY by environment.lua's
+# hyprland.start hook — after the session environment has been imported into
+# the systemd user manager — and has NO Install section on purpose.
+# That hook is the only start with a real ordering guarantee. Hyprland 0.57
+# does start graphical-session.target natively, but concurrently with its own
+# `import-environment` (two separate spawns in CCompositor::startCompositor),
+# so a unit bound to that target can be forked before
+# HYPRLAND_INSTANCE_SIGNATURE exists. A daemon started that way still runs,
+# but every bare `hyprctl` in hypridle.conf (screen off, wake, resume) then
+# fails silently. The bar hit exactly this race at every login until
+# 2026-12-06. `PartOf` the target below is stop-propagation ONLY.
+# The NixOS hypridle module (switched on implicitly by programs.hyprlock) is
+# kept off in hosts/desktop/default.nix for the same reason: it would add
+# that second start path. It used to be the only source of this unit's PATH —
+# this file owns PATH now (see hypridlePath).
 # =============================================================================
-{ config, pkgs, ... }:
+{ config, pkgs, lib, ... }:
 
 let
   # Absolute path to the hypridle binary (home-manager profile symlink). A
   # systemd user service does NOT inherit the interactive shell's PATH, so the
   # path must be resolved here (velocity's own units resolve theirs the same way).
   hypridleBin = "/etc/profiles/per-user/${config.home.username}/bin/hypridle";
+
+  # A systemd user service does NOT inherit the interactive shell's PATH, and
+  # hypridle runs its listeners' commands by BARE name. hypridle.conf calls
+  # exactly three that way — `hyprctl` (after_sleep, on-timeout, on-resume),
+  # `loginctl` (before_sleep, on-timeout) and `sleep` (on-resume); everything
+  # else in it is an absolute path, on purpose. So PATH resolves those three
+  # and nothing else (the "closed set" hypridle.conf's comments rely on).
+  # pkgs.hyprland is the compositor package this host runs (hosts/desktop:
+  # programs.hyprland.package = pkgs.hyprland), so its hyprctl always speaks
+  # the running compositor's protocol version.
+  # LOCALE_ARCHIVE and TZDIR are not set here: the user manager exports both
+  # from its own start, so every user unit inherits them.
+  hypridlePath = lib.makeBinPath [
+    pkgs.hyprland   # hyprctl
+    pkgs.systemd    # loginctl
+    pkgs.coreutils  # sleep
+  ];
 
   # Defensive gate: block until the compositor's Wayland socket exists (same
   # pattern as wallpaper-engine's gate). hypridle talks the
@@ -67,6 +94,12 @@ in
   systemd.user.services.hypridle = {
     Unit = {
       Description = "Hyprland idle daemon (screen lock / suspend timers)";
+      # Stop-propagation ONLY — never a start binding (see the file header).
+      # Hyprland stops graphical-session.target when it exits cleanly, so the
+      # daemon stops with the session instead of surviving a compositor
+      # restart with a stale HYPRLAND_INSTANCE_SIGNATURE; environment.lua
+      # then starts it again, after the new instance's import.
+      PartOf = [ "graphical-session.target" ];
     };
     Service = {
       ExecStartPre = "${hypridleWaitWayland}/bin/hypridle-wait-wayland";
@@ -78,6 +111,9 @@ in
       ExecStart = "${hypridleBin} -c ${config.home.homeDirectory}/.config/hypr/hypridle.conf";
       Restart = "on-failure";
       RestartSec = 3;
+      # The PATH the NixOS module's drop-in used to supply — this unit owns
+      # it now (see hypridlePath).
+      Environment = [ "PATH=${hypridlePath}" ];
     };
     # NO Install/WantedBy — see the file header. environment.lua runs
     # `systemctl --user start hypridle` once per Hyprland start; starting an
