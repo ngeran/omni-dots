@@ -13,9 +13,12 @@
 # there. Config, when wanted, is ~/.config/mddog/config.toml; left unmanaged on
 # purpose (the defaults are in use).
 #
-# A newer release shows up as an UPDATE BY HAND row in the SOFTWARE bar popup
-# (plugin nikos.artcraft; home/artcraft/versions.json, kind "flake"): bump the
-# tag in flake.nix, build, then omni-apply.
+# A newer release shows up as an UPDATE row in the SOFTWARE bar popup (plugin
+# nikos.artcraft; home/artcraft/versions.json, kind "flake" + input + updatable):
+# UPDATE has artcraft-upgrade rewrite the tag in flake.nix, re-lock it, stage
+# both and rebuild — the overrides below stay untouched, so review them by hand
+# when a release adds a failing test that is NixOS-only (that is when a new
+# `--skip=` belongs here, before the popup's rebuild can succeed).
 { inputs, pkgs, ... }:
 
 let

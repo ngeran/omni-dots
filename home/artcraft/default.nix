@@ -14,10 +14,13 @@
 # Apps whose hash/url are empty are skipped, so the very first switch works.
 # The first `artcraft-upgrade` fills everything in.
 #
-# Entries with "kind": "flake" (mddog) are CHECK-ONLY rows: pinned as a flake
-# input, not built here (no hash/url, so the skip above covers them too); their
-# installed version is read from the activated `<bin> --version` by
-# artcraft-check, and artcraft-upgrade never targets them.
+# Entries with "kind": "flake" (mddog) are pinned as a flake input, not built
+# here (no hash/url, so the skip above covers them too). artcraft-check reads
+# their installed version from the activated `<bin> --version`; with
+# `"updatable": true` and the input name in `"input"`, artcraft-upgrade bumps
+# that input's release tag in the flake checkout (`flakeRoot`), re-locks it and
+# stages `flake.nix`/`flake.lock` before the same rebuild the AppImage rows use.
+# Without `updatable` the row stays check-only (UPDATE BY HAND in the popup).
 # =============================================================================
 { config, lib, pkgs, ... }:
 
@@ -59,6 +62,7 @@ let
     ARTCRAFT_VERSIONS_FILE = cfg.versionsPath;
     ARTCRAFT_INSTALLED_FILE = "${config.xdg.stateHome}/artcraft/installed.json";
     ARTCRAFT_SWITCH = cfg.switchCommand;
+    ARTCRAFT_FLAKE_ROOT = cfg.flakeRoot;
   };
 
   artcraft-check = pkgs.writeShellApplication {
@@ -102,6 +106,19 @@ in
         Privileged wrapper that runs `nixos-rebuild switch` for the flake.
         artcraft-upgrade calls it with `sudo -n`; the matching NOPASSWD rule
         lives in the host configuration.
+      '';
+    };
+
+    flakeRoot = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      example = "/home/nikos/.omni-nix";
+      description = ''
+        Absolute path of the flake checkout that owns the tag-pinned inputs of
+        `"kind": "flake"` rows (mddog). artcraft-upgrade rewrites the tag in
+        `<flakeRoot>/flake.nix`, re-locks it and stages both files, because the
+        rebuild evaluates the git index. Empty (the default) makes a flake bump
+        fail with a message instead of guessing a directory.
       '';
     };
 

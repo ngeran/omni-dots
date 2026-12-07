@@ -29,6 +29,7 @@
   programs.artcraft = {
     enable = true;
     versionsPath = "/home/nikos/.omni-nix/home/artcraft/versions.json";
+    flakeRoot = "/home/nikos/.omni-nix";
   };
 
   home.username = "nikos";

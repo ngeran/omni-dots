@@ -366,3 +366,114 @@ against our nixpkgs — with a documented removal condition (drop the pin when t
 - Same apply sequence as the refresh plan; this rolls up into the same `omni-apply` + reboot.
 - If opencode 2.4.5 misbehaves: `sudo nixos-rebuild switch --rollback` restores 2.3.0.
 - [ ] user applies with the refresh plan and commits
+
+---
+
+# PLAN — mddog updates from the SOFTWARE popup, not by hand (`nixos-btw` + velocity)
+
+Status: **built and gated, awaiting `omni-apply` + commits** (2026-12-07)
+Date: 2026-12-07
+Session scope: the user asked how to make mddog's install automatic instead of manual, and chose
+"one-click via artcraft-upgrade" (not the unattended timer, not tracking `main`).
+
+## Goal
+
+The outdated mddog row in the ArtCraft popup becomes an ordinary UPDATE target: `artcraft-upgrade`
+rewrites the tag-pinned flake input in `flake.nix`, re-locks it with `nix flake update mddog`,
+stages both files (the rebuild reads the git index) and then runs the same `/etc/artcraft-switch`
+rebuild as the AppImage rows. `programs.artcraft.autoUpgrade` stays false, so each bump is still
+approved; only the editing/locking/staging becomes automatic.
+
+## Background
+
+- `mddog` is `github:qu8n/mddog/v1.11.0` (`flake.nix`); upstream release `v1.12.0` is out
+  (2026-12-06T23:16Z). `omni-update` cannot move it (the tag is immutable) and
+  `artcraft-upgrade.sh` filters `kind != "flake"` out of its targets.
+- The bar plugin encodes the same rule in three places: `artcraft.mjs` (`canUpgrade`,
+  `rowState` → "manual"), `ArtcraftPanel.qml` (`upgradable`, footer text) and the node test.
+  Without the plugin half the button cannot appear, so this is a two-repo change.
+- Both earlier bumps needed a new NixOS-only test override (procps; a `/bin/bash` skip) — v1.12.0
+  is unproven here, so the bump happens through the new path and is gated by a real build.
+- A tag that does not build must not wedge later rebuilds, so the script keeps copies of
+  `flake.nix`/`flake.lock` and restores them on any failure (the follow-up the archived
+  check-only plan named).
+
+## Files to touch
+
+| File | Change |
+|---|---|
+| `PLAN.md` | this section |
+| `home/artcraft/versions.json` | mddog row: `"input": "mddog"`, `"updatable": true` |
+| `home/artcraft/scripts/artcraft-check.sh` | copy `updatable` into every status row (default: true for appimage, false for flake) |
+| `home/artcraft/scripts/artcraft-upgrade.sh` | flake rows are targets: tag rewrite + `nix flake update` + `git add` + restore-on-failure |
+| `home/artcraft/default.nix` | `flakeRoot` option + `ARTCRAFT_FLAKE_ROOT` env; header docs |
+| `home/default.nix` | `flakeRoot = "/home/nikos/.omni-nix"` |
+| `modules/apps/mddog.nix`, `flake.nix` | comments: bump is one click now, overrides still need review |
+| `~/.config/quickshell/plugins/nikos.artcraft/lib/artcraft.mjs` | carry `updatable`; `canUpgrade`/`rowState` use it |
+| `…/lib/artcraft.test.mjs` | flake rows without the flag stay manual; with it they are update targets |
+| `…/ArtcraftPanel.qml` | header comment + footer copy |
+| `~/.config/quickshell/bar/CLAUDE.md` | ArtCraft paragraph no longer says check-only |
+
+## Steps
+
+#### 1. `updatable` reaches status.json
+- [x] `artcraft-check.sh` computes `updatable` per row (appimage ⇒ true, flake ⇒ versions.json
+  value, default false) and writes it into both row-construction paths; versions.json mddog row
+  gets `"input": "mddog"`, `"updatable": true`.
+- verify: `bash home/artcraft/scripts/artcraft-check.sh` with the live env writes a status.json
+  whose mddog row has `"updatable": true`.
+  — 2026-12-07: status.json mddog row `{kind:flake, updatable:true, installed:1.11.0,
+  latest:1.12.0, state:outdated}`; the three appimage rows carry `updatable:true` too.
+
+#### 2. `flakeRoot` option
+- [x] `home/artcraft/default.nix` gains `flakeRoot` (str, default `""`), env
+  `ARTCRAFT_FLAKE_ROOT`; `home/default.nix` sets it to `/home/nikos/.omni-nix`.
+- verify: `nix flake check` (after step 5's staging) evaluates with no new warnings.
+  — 2026-12-07: `nix flake check --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1"`
+  → `all checks passed!`, no warnings, flake output evaluated.
+
+#### 3. `artcraft-upgrade` bumps flake pins
+- [x] flake rows selectable; rewrite the single `github:<repo>/<tag>` URL, `nix flake update
+  <input>`, stage `flake.nix`+`flake.lock`; on any failure restore both files and re-stage.
+- verify: run the script against a throwaway PATH whose `sudo`/switch shim exits 0 — it rewrites
+  the tag to the latest release, the lock follows, both files are staged, fake switch called.
+  — 2026-12-07: `v1.11.0 → v1.12.0` on `github:qu8n/mddog`, lock `4e5a447f → 2ad058fe`
+  (2026-12-06), both staged, fake switch reached, exit 0. Failure path proven with a
+  failing switch on a scratch flake root: both files byte-identical to their pre-run copies,
+  progress.json `error: rebuild failed — flake pin restored`.
+
+#### 4. Velocity plugin honours `updatable`
+- [x] `normalizeApp` carries the flag (flake without it ⇒ false, appimage ⇒ true); `canUpgrade`
+  returns it; `rowState` returns "update" for any outdated upgradeable row; panel/CLAUDE.md copy.
+- verify: `node plugins/nikos.artcraft/lib/artcraft.test.mjs` passes; `bash bin/velocity-plugin.test.mjs`
+  if that is the plugin-manifest gate.
+  — 2026-12-07: `artcraft.test: 12 passed` (new "a row is an update target only when it is marked
+  updatable" test), `velocity-plugin.test: 7 passed`, `./bin/velocity-plugin validate
+  plugins/nikos.artcraft` → valid.
+
+#### 5. Bump mddog to v1.12.0 through the new path, then gate
+- [x] tag + lock bumped and staged; `nix flake check` passes; toplevel build with the velocity
+  override passes; closure diff compared with `/run/current-system`.
+- verify: `all checks passed!`; build exit 0; mddog 1.12.0 in the closure.
+  — 2026-12-07: `nix flake check … → all checks passed!`; `nix build … .#nixosConfigurations.nixos-btw.config.system.build.toplevel`
+  exit 0 (mddog's checkPhase ran 2m48s with the existing overrides — no new skip needed),
+  `nix path-info -r` closure contains `/nix/store/zvcvb89…-mddog-1.12.0`; diff vs
+  `/run/current-system` is `mddog-1.11.0` removed, `mddog-1.12.0` added, plus the rebuilt
+  artcraft-check/artcraft-upgrade scripts and HM generation churn only.
+
+#### 6. Reviewer
+- [x] `reviewer` on both diffs (`~/.omni-nix` and `~/.config/quickshell`).
+  — 2026-12-07: three findings, all fixed and re-proved:
+  (a) the post-rewrite check grepped for the *old* tag, which false-fails when it is a string
+  prefix of the new one (`v0.9 → v0.9.1`) — it now re-reads the tag and compares it;
+  (b) only `fail_all` restored the pin, so an interrupted run (SIGTERM) left the bump staged —
+  an `EXIT` trap now restores it;
+  (c) the curl-failure error row in `artcraft-check.sh` omitted `updatable` — added.
+  Proof on a stubbed harness (`/tmp/opencode/mddog-auto/t2/proof.sh`): normal bump
+  `v1.11.0 → v1.12.0` exit 0, prefix bump `v0.9 → v0.9.1` exit 0, failing switch restores and
+  exits 1, SIGTERM during `nix flake update` restores (exit 143) — 4/4 PASS. Rebuilt after the
+  fix: toplevel exit 0, closure diff unchanged (mddog 1.12.0 + the rebuilt scripts only).
+
+## After the plan (user)
+- `omni-apply` (staged flake.nix/lock + versions.json still unstaged), then commit both repos.
+- `systemctl --user restart` is not needed; the bar picks up the new plugin files on reload.

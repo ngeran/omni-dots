@@ -1,5 +1,5 @@
-# artcraft-upgrade: bump versions.json for the selected apps, then rebuild.
-# Usage: artcraft-upgrade [app ...]     (no args = every outdated app; flake rows are never targets)
+# artcraft-upgrade: bump versions.json / flake pins for the selected apps, then rebuild.
+# Usage: artcraft-upgrade [app ...]     (no args = every outdated app)
 #
 # Progress is written atomically to $XDG_STATE_HOME/artcraft/progress.json:
 #   { running, active, overall, message, error, updated,
@@ -7,14 +7,21 @@
 # Download percent is real; hash/pin/rebuild are phase-based. The Quickshell
 # service reads this file, so it survives a bar restart during the rebuild.
 #
-# status.json rows carry a "kind": "appimage" rows are bumped here; "flake"
-# rows (mddog) are pinned in the flake and updated by hand, so they are
-# filtered out of the targets below.
+# status.json rows carry a "kind" and an "updatable" flag (both from
+# versions.json / artcraft-check); only rows with updatable == true are targets:
+#   appimage  download, hash and pin the new AppImage in versions.json.
+#   flake     tag-pinned flake input (mddog): rewrite its release tag in
+#             <flakeRoot>/flake.nix, `nix flake update <input>`, stage both
+#             files (the rebuild evaluates the git index), then rebuild once
+#             for the whole batch. A flake row without "updatable" is left
+#             alone and reported as a manual bump.
 #
-# Env (set by the Nix module): ARTCRAFT_VERSIONS_FILE, ARTCRAFT_SWITCH
+# Env (set by the Nix module): ARTCRAFT_VERSIONS_FILE, ARTCRAFT_SWITCH,
+#                              ARTCRAFT_FLAKE_ROOT
 
 versions_file="${ARTCRAFT_VERSIONS_FILE:?ARTCRAFT_VERSIONS_FILE not set}"
 switch_cmd="${ARTCRAFT_SWITCH:-/etc/artcraft-switch}"
+flake_root="${ARTCRAFT_FLAKE_ROOT:-}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/artcraft"
 status_file="$state_dir/status.json"
 progress_file="$state_dir/progress.json"
@@ -29,6 +36,14 @@ fi
 
 apps_progress='{}'
 count=0
+# Copy of flake.nix + flake.lock taken before the first tag rewrite, so any
+# failure can put the checkout back. Empty until a flake row is actually bumped.
+flake_backup=""
+
+# Also restore on an unexpected exit (a signal, a killed timer): an interrupted
+# run must not leave a half-bumped pin staged for the next rebuild. Silent when
+# nothing was bumped, so the success path (which clears flake_backup) is a no-op.
+trap restore_flake_pins EXIT
 
 progress_write() {
   local running="$1" active="$2" overall="$3" message="$4" error="$5"
@@ -52,12 +67,40 @@ overall_for() {
   echo $(( (completed * 100 + pct) * 80 / (total * 100) ))
 }
 
+# The rebuild reads flake.nix and flake.lock from the git index, so a rewrite
+# is not visible to nixos-rebuild until it is staged. Only touch git when the
+# checkout really is a work tree (a plain directory flake still evaluates).
+stage_flake_files() {
+  git -C "$flake_root" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  git -C "$flake_root" add flake.nix flake.lock
+}
+
+begin_flake_backup() {
+  [ -n "$flake_backup" ] && return 0
+  flake_backup=$(mktemp -d)
+  cp "$flake_root/flake.nix" "$flake_backup/flake.nix"
+  cp "$flake_root/flake.lock" "$flake_backup/flake.lock"
+}
+
+# A tag that does not build must not wedge every later rebuild: restore the
+# previous flake.nix + flake.lock (and re-stage them) on the way out.
+restore_flake_pins() {
+  [ -n "$flake_backup" ] || return 0
+  cp "$flake_backup/flake.nix" "$flake_root/flake.nix"
+  cp "$flake_backup/flake.lock" "$flake_root/flake.lock"
+  stage_flake_files || true
+  rm -rf "$flake_backup"
+  flake_backup=""
+  echo "==> restored the previous flake pin" >&2
+}
+
 fail_all() {
   local message="$1"
   local app
   for app in $(jq -r 'keys[]' <<<"$apps_progress" 2>/dev/null || true); do
     set_app "$app" error 100 "$message"
   done
+  restore_flake_pins
   progress_write false "" 100 "Failed" "$message"
   echo "==> $message" >&2
 }
@@ -99,33 +142,109 @@ download_app() {
     "Downloaded $display $latest" ""
 }
 
+# Move a tag-pinned flake input to the release tag artcraft-check found.
+# The tag is taken from the input's own URL (so a `v` prefix is kept) and only
+# that one occurrence is rewritten; anything ambiguous aborts before writing.
+bump_flake_pin() {
+  local app="$1" input="$2" repo="$3" latest="$4" display="$5" completed="$6"
+  local flake_file="$flake_root/flake.nix"
+  local prefix="github:${repo}/"
+  local matches line current_url current_tag new_tag tmp
+  local rewritten_line rewritten_url rewritten_tag
+
+  if [ -z "$flake_root" ] || [ ! -f "$flake_file" ]; then
+    fail_all "ARTCRAFT_FLAKE_ROOT does not point at the flake checkout"
+    return 1
+  fi
+  if [ -z "$input" ]; then
+    fail_all "$app: no flake input name in versions.json"
+    return 1
+  fi
+
+  matches=$(grep -cF -- "$prefix" "$flake_file" || true)
+  if [ "$matches" -ne 1 ]; then
+    fail_all "$app: expected one '$prefix<tag>' in flake.nix, found $matches"
+    return 1
+  fi
+  line=$(grep -F -- "$prefix" "$flake_file" | head -n1 || true)
+  current_url=${line#*"$prefix"}
+  current_tag=${current_url%%[!A-Za-z0-9._-]*}
+  if [ -z "$current_tag" ]; then
+    fail_all "$app: could not read the current tag from flake.nix"
+    return 1
+  fi
+  case "$current_tag" in
+    v[0-9]*) new_tag="v${latest}" ;;
+    *)       new_tag="${latest}" ;;
+  esac
+
+  echo "==> $app: $current_tag -> $new_tag (flake input $input)"
+  set_app "$app" pin 90 "Bumping $display to $new_tag"
+  progress_write true "$app" "$(overall_for "$completed" 90 "$count")" \
+    "Bumping $display to $new_tag" ""
+
+  if [ "$current_tag" != "$new_tag" ]; then
+    begin_flake_backup
+    tmp=$(mktemp)
+    sed "s|${prefix}${current_tag}|${prefix}${new_tag}|" "$flake_file" >"$tmp"
+    cat "$tmp" >"$flake_file"
+    rm -f "$tmp"
+    # Verify by re-reading the tag rather than grepping for the old one: the old
+    # tag is a literal prefix of the new one in some bumps (v0.9 -> v0.9.1), so
+    # "old tag absent" would fail a correct rewrite.
+    rewritten_line=$(grep -F -- "$prefix" "$flake_file" | head -n1 || true)
+    rewritten_url=${rewritten_line#*"$prefix"}
+    rewritten_tag=${rewritten_url%%[!A-Za-z0-9._-]*}
+    if [ "$rewritten_tag" != "$new_tag" ]; then
+      fail_all "$app: could not rewrite the tag in flake.nix"
+      return 1
+    fi
+  fi
+
+  # Re-lock even when the tag was already right: a previous run may have been
+  # interrupted between the rewrite and the lock write.
+  if ! ( cd "$flake_root" && nix flake update "$input" ); then
+    fail_all "could not re-lock flake input $input"
+    return 1
+  fi
+  if ! stage_flake_files; then
+    fail_all "could not stage flake.nix / flake.lock"
+    return 1
+  fi
+}
+
 echo "==> checking GitHub releases"
 if ! artcraft-check; then
   fail_all "artcraft-check failed"
   exit 1
 fi
 
+# Rows artcraft-upgrade may act on: every AppImage row plus flake rows that
+# versions.json marked updatable.
+target_filter='[.outdated[] | select(.updatable == true)]'
+manual_filter='[.outdated[] | select(.updatable != true) | .app] | join(", ")'
+
 if [ "$#" -gt 0 ]; then
   names_json=$(printf '%s\n' "$@" | jq -R . | jq -s .)
   targets_json=$(jq -c --argjson names "$names_json" \
-    '[.outdated[] | select(.kind != "flake") | select(.app as $a | $names | index($a))]' "$status_file")
+    '[.outdated[] | select(.updatable == true) | select(.app as $a | $names | index($a))]' "$status_file")
   manual=$(jq -r --argjson names "$names_json" \
-    '[.outdated[] | select(.kind == "flake") | select(.app as $a | $names | index($a)) | .app] | join(", ")' \
+    '[.outdated[] | select(.updatable != true) | select(.app as $a | $names | index($a)) | .app] | join(", ")' \
     "$status_file")
 else
-  targets_json=$(jq -c '[.outdated[] | select(.kind != "flake")]' "$status_file")
-  manual=""
+  targets_json=$(jq -c "$target_filter" "$status_file")
+  manual=$(jq -r "$manual_filter" "$status_file")
 fi
 
 if [ -n "$manual" ]; then
-  # Outdated and named, but flake-pinned: never a target. Say what to do instead.
-  echo "==> $manual is flake-pinned: bump its tag in flake.nix, then omni-apply"
+  # Outdated but not marked updatable: never a target. Say what to do instead.
+  echo "==> $manual is not updatable here: bump it by hand, then omni-apply"
 fi
 
 count=$(jq 'length' <<<"$targets_json")
 if [ "$count" -eq 0 ]; then
   if [ -n "$manual" ]; then
-    progress_write false "" 100 "$manual: bump the tag in flake.nix, then omni-apply" ""
+    progress_write false "" 100 "$manual: bump it by hand, then omni-apply" ""
   else
     echo "==> everything is up to date"
     progress_write false "" 100 "Everything is up to date" ""
@@ -143,10 +262,24 @@ while read -r entry; do
   display=$(jq -r '.displayName // .app' <<<"$entry")
   installed=$(jq -r '.installed | if . == "" then "none" else . end' <<<"$entry")
   latest=$(jq -r '.latest' <<<"$entry")
-  url=$(jq -r '.url' <<<"$entry")
+  kind=$(jq -r '.kind // "appimage"' <<<"$entry")
 
   echo "==> $app: $installed -> $latest"
 
+  if [ "$kind" = "flake" ]; then
+    input=$(jq -r --arg a "$app" '.[$a].input // ""' "$versions_file")
+    repo=$(jq -r '.repo // ""' <<<"$entry")
+    if ! bump_flake_pin "$app" "$input" "$repo" "$latest" "$display" "$completed"; then
+      exit 1
+    fi
+    completed=$((completed + 1))
+    set_app "$app" "done" 100 "Pinned $display $latest"
+    progress_write true "$app" "$(overall_for "$completed" 0 "$count")" \
+      "Pinned $display $latest" ""
+    continue
+  fi
+
+  url=$(jq -r '.url' <<<"$entry")
   pinned_version=$(jq -r --arg a "$app" '.[$a].version // ""' "$versions_file")
   pinned_url=$(jq -r --arg a "$app" '.[$a].url // ""' "$versions_file")
   pinned_hash=$(jq -r --arg a "$app" '.[$a].hash // ""' "$versions_file")
@@ -195,11 +328,15 @@ fi
 
 if sudo -n "$switch_cmd"; then
   echo "==> switch complete"
+  if [ -n "$flake_backup" ]; then
+    rm -rf "$flake_backup"
+    flake_backup=""
+  fi
   progress_write true "" 95 "Re-checking versions" ""
   artcraft-check >/dev/null || true
   progress_write false "" 100 "Done" ""
   echo "==> done"
 else
-  fail_all "rebuild failed — is the artcraft-switch sudo rule installed?"
+  fail_all "rebuild failed — flake pin restored; see the build output"
   exit 1
 fi

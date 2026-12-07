@@ -77,11 +77,13 @@
     # is weeks old and already shipped a breaking release, so its version moves
     # only when this tag does (`omni-update` leaves it alone). Its Linux build
     # needs three test overrides — see modules/apps/mddog.nix. The SOFTWARE bar
-    # popup (plugin nikos.artcraft) reports a newer release
-    # (home/artcraft/versions.json, kind "flake"): to take it, bump THIS tag,
-    # build, then omni-apply.
+    # popup (plugin nikos.artcraft) reports a newer release; its UPDATE button
+    # runs artcraft-upgrade, which rewrites THIS tag, re-locks, stages
+    # flake.nix/flake.lock and rebuilds (home/artcraft/versions.json, kind
+    # "flake" + input + updatable). By hand it is the same: bump the tag,
+    # `nix flake update mddog`, rebuild.
     mddog = {
-      url = "github:qu8n/mddog/v1.11.0";
+      url = "github:qu8n/mddog/v1.12.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

@@ -12,12 +12,19 @@
 #   appimage (default)  built by the Nix module. The ACTIVATED version comes from
 #                       installed.json; UPDATE downloads the new AppImage.
 #   flake               pinned as a flake input instead, not built here (mddog).
-#                       Needs only displayName / repo / kind / bin. CHECK-ONLY:
-#                       the installed version is what the activated `<bin>
-#                       --version` prints, artcraft-upgrade never targets it,
-#                       and it is skipped without an error while `bin` is not
-#                       installed. A `bin` that is missing from versions.json
-#                       or prints no version is an error row.
+#                       Needs displayName / repo / kind / bin, plus `input`
+#                       (the flake input name) and `updatable` when
+#                       artcraft-upgrade may bump it: the installed version is
+#                       what the activated `<bin> --version` prints, and the
+#                       release tag is the update. A flake row without
+#                       `updatable` stays check-only (UPDATE BY HAND in the
+#                       popup). Skipped without an error while `bin` is not
+#                       installed; a `bin` missing from versions.json or
+#                       printing no version is an error row.
+#
+# Every row carries `updatable` to the popup, so the panel never has to know
+# which kinds artcraft-upgrade can act on: appimage rows always can, flake rows
+# only when versions.json says so.
 
 versions_file="${ARTCRAFT_VERSIONS_FILE:?ARTCRAFT_VERSIONS_FILE not set}"
 installed_file="${ARTCRAFT_INSTALLED_FILE:?ARTCRAFT_INSTALLED_FILE not set}"
@@ -45,6 +52,13 @@ while read -r app; do
   display=$(jq -r --arg a "$app" '.[$a].displayName // $a' "$versions_file")
   repo=$(jq -r --arg a "$app" '.[$a].repo // ""' "$versions_file")
   kind=$(jq -r --arg a "$app" '.[$a].kind // "appimage"' "$versions_file")
+  # The popup offers UPDATE for any row this is true on; artcraft-upgrade reads
+  # the same field before acting, so the two can never disagree.
+  if [ "$kind" = "flake" ]; then
+    updatable=$(jq -r --arg a "$app" '.[$a].updatable // false' "$versions_file")
+  else
+    updatable=true
+  fi
   prev_app=$(jq -c --arg a "$app" \
     '((.apps // []) + (.outdated // [])) | map(select(.app == $a)) | .[0] // empty' \
     <<<"$prev" 2>/dev/null || true)
@@ -75,8 +89,8 @@ while read -r app; do
   if [ -z "$repo" ]; then
     errors=$((errors + 1))
     error_msg="missing repo for $app"
-    apps=$(jq -c --arg app "$app" --arg dn "$display" --arg repo "$repo" --arg kind "$kind" --arg cur "$current" \
-      '. + [{app:$app, displayName:$dn, repo:$repo, kind:$kind, installed:$cur, latest:"", url:"", state:"error"}]' <<<"$apps")
+    apps=$(jq -c --arg app "$app" --arg dn "$display" --arg repo "$repo" --arg kind "$kind" --arg cur "$current" --argjson upd "$updatable" \
+      '. + [{app:$app, displayName:$dn, repo:$repo, kind:$kind, updatable:$upd, installed:$cur, latest:"", url:"", state:"error"}]' <<<"$apps")
     continue
   fi
 
@@ -90,8 +104,8 @@ while read -r app; do
     if [ -n "$prev_app" ]; then
       apps=$(jq -c --argjson e "$prev_app" '. + [$e]' <<<"$apps")
     else
-      apps=$(jq -c --arg app "$app" --arg dn "$display" --arg repo "$repo" --arg kind "$kind" --arg cur "$current" \
-        '. + [{app:$app, displayName:$dn, repo:$repo, kind:$kind, installed:$cur, latest:"", url:"", state:"error"}]' <<<"$apps")
+      apps=$(jq -c --arg app "$app" --arg dn "$display" --arg repo "$repo" --arg kind "$kind" --arg cur "$current" --argjson upd "$updatable" \
+        '. + [{app:$app, displayName:$dn, repo:$repo, kind:$kind, updatable:$upd, installed:$cur, latest:"", url:"", state:"error"}]' <<<"$apps")
     fi
     continue
   fi
@@ -127,8 +141,8 @@ while read -r app; do
   fi
 
   entry=$(jq -cn --arg app "$app" --arg dn "$display" --arg repo "$repo" --arg kind "$kind" \
-    --arg cur "$current" --arg lat "$latest" --arg url "$url" --arg state "$state" \
-    '{app:$app, displayName:$dn, repo:$repo, kind:$kind, installed:$cur, latest:$lat, url:$url, state:$state}')
+    --arg cur "$current" --arg lat "$latest" --arg url "$url" --arg state "$state" --argjson upd "$updatable" \
+    '{app:$app, displayName:$dn, repo:$repo, kind:$kind, updatable:$upd, installed:$cur, latest:$lat, url:$url, state:$state}')
   apps=$(jq -c --argjson e "$entry" '. + [$e]' <<<"$apps")
   if [ "$state" = "outdated" ]; then
     outdated=$(jq -c --argjson e "$entry" '. + [$e]' <<<"$outdated")
