@@ -15,6 +15,14 @@ Never claim a task is complete without evidence.
 4. **If anything fails**, fix it and re-run. Do not move on with failing checks unless the user explicitly accepts the failure.
 5. **Map results back to acceptance criteria**. Every criterion must be checked or explicitly marked as not automated (and how it was verified manually).
 
+## Edge cases and tests
+
+- Past the happy path: empty, missing, malformed and boundary input, the second
+  run, the unprivileged user.
+- For a critical path with no test: write or request the smallest test that
+  would have caught the bug, before claiming done.
+- For a fix: reproduce the failure first, and prove the fix with the same repro.
+
 ## Verification commands for this system
 
 Nix flake changes (`~/.omni-nix`):

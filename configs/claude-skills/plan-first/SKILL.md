@@ -22,6 +22,8 @@ If the user did not give clear success criteria, ask for or propose:
 - What the user should see / be able to do when done
 - What is explicitly out of scope
 - Any constraints (performance, compatibility, style, tests)
+- Inputs and outputs, and one example of the wanted behaviour — for a bug:
+  steps to reproduce, the exact error, expected vs actual
 
 Write them as a short bullet list before planning.
 
@@ -38,6 +40,10 @@ Output a plan in this exact shape:
 ```markdown
 ## Goal
 One sentence.
+
+## Inputs / outputs and an example
+What goes in, what comes out; one concrete example of the wanted behaviour.
+For a bug: steps to reproduce, the exact error, expected vs actual.
 
 ## Acceptance criteria
 - [ ] ...

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""junos-mcp — read-only Junos device state over MCP (FastMCP + PyEZ).
+"""junos-mcp — read-only Junos device state over MCP (MCP SDK MCPServer + PyEZ).
 
 Bridges coding agents (opencode, Claude Code) to the Juniper lab so a model
 can SEE live network state ("why did BGP flap on p3?") without raw SSH.
@@ -22,11 +22,12 @@ import os
 import pathlib
 import re
 
-# Official MCP SDK's FastMCP (not the `fastmcp` package): nixpkgs' pydantic
+# Official MCP SDK's MCPServer (not the `fastmcp` package): nixpkgs' pydantic
 # 2.12 breaks fastmcp 3.2.3's tools/call dispatch (JSONRPCMessage validation
 # errors); the SDK and pydantic are pinned together in nixpkgs, so they
-# always match.
-from mcp.server.fastmcp import FastMCP
+# always match. MCP SDK 2.x renamed FastMCP to MCPServer
+# (mcp.server.mcpserver); the decorators and run() are unchanged.
+from mcp.server.mcpserver import MCPServer
 from jnpr.junos import Device
 from jnpr.junos.exception import ConnectError
 
@@ -107,7 +108,7 @@ def _text(obj) -> str:
     return txt or obj.tag or "(empty reply)"
 
 
-mcp = FastMCP("junos")
+mcp = MCPServer("junos")
 
 
 @mcp.tool()

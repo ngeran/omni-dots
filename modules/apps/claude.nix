@@ -33,6 +33,9 @@ in
       ".claude/skills/plan-first".source = ../../configs/claude-skills/plan-first;
       ".claude/skills/verify-work".source = ../../configs/claude-skills/verify-work;
       ".claude/skills/token-hygiene".source = ../../configs/claude-skills/token-hygiene;
+      ".claude/skills/git-checkpoint".source = ../../configs/claude-skills/git-checkpoint;
+      ".claude/skills/security-basics".source = ../../configs/claude-skills/security-basics;
+      ".claude/skills/three-strikes".source = ../../configs/claude-skills/three-strikes;
     };
 
     # (no config-dir seeding here — Claude Code reads ~/.claude, which the

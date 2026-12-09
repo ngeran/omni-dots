@@ -22,3 +22,13 @@
 - Never commit secrets. Secrets live in `~/.config/secrets/`.
 - Do not run destructive commands (`rm -rf`, force-push, `nixos-rebuild switch`)
   without explicit approval.
+- Keep a revert point: commit or stash before a significant AI change, and
+  commit each verified step instead of one dump at the end. The commit is the
+  user's unless they asked for commits.
+- No hardcoded keys; secrets come from the environment or the project's secret
+  store. Validate input where it enters (arguments, requests, files); check a
+  dependency's source, maintenance and license before adding it.
+- If the same fix fails three times, stop: return to the last good state,
+  simplify the problem, or write that part by hand — never a fourth attempt.
+- The git-checkpoint, security-basics and three-strikes skills hold the
+  procedures.

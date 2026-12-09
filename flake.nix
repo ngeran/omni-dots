@@ -83,7 +83,7 @@
     # "flake" + input + updatable). By hand it is the same: bump the tag,
     # `nix flake update mddog`, rebuild.
     mddog = {
-      url = "github:qu8n/mddog/v1.12.0";
+      url = "github:qu8n/mddog/v1.13.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

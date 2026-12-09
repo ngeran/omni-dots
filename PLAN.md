@@ -477,3 +477,269 @@ approved; only the editing/locking/staging becomes automatic.
 ## After the plan (user)
 - `omni-apply` (staged flake.nix/lock + versions.json still unstaged), then commit both repos.
 - `systemctl --user restart` is not needed; the bar picks up the new plugin files on reload.
+
+---
+
+# PLAN — global vibe-coding skills and rules (`nixos-btw`)
+
+Status: **built, gates 1–4 passed** (2026-12-08) — reviewer (gate 5) pending.
+Date: 2026-12-08
+Session scope: make opencode follow the ten vibe-coding guidelines in every
+project by building only what is missing. Chosen with the user: the new skills
+go to `configs/claude-skills/` (Claude Code and opencode), the spec, bug and
+edge-case pieces are added to `plan-first`, `prompts/plan.txt` and `verify-work`,
+and the always-on rules go to `configs/opencode/AGENTS.md`.
+
+## Open questions
+- Requirements: none open. The three decisions were answered by the user on
+  2026-12-08 — location `configs/claude-skills/`, extend the existing texts,
+  always-on rules in `AGENTS.md`: all yes.
+- Skill names are proposals: `git-checkpoint`, `security-basics`, `three-strikes`.
+  No installed skill has these IDs (checked against `~/.config/opencode/skills`,
+  `~/.claude/skills`, `~/.agents/skills`). The ID is the directory name; rename
+  before the build if wanted.
+- Not confirmed during planning, because plan mode allows only `rg`, `ls` and
+  read-only `git`:
+  - that the closure's Home-Manager path is named `…-home-manager-files` and
+    holds `.claude/skills/<name>` — from memory. Step 10 finds the real path with
+    `rg 'home-manager'` instead of assuming the name. Confirmed 2026-12-08
+    in step 10: the path is `…-home-manager-files` and holds
+    `.claude/skills/<name>`.
+  - that a new opencode session lists the skills — only the user can see that,
+    after `omni-apply` (last section).
+
+## Goal
+Every opencode session, in any project, is covered by the ten guidelines from
+the task. Small steps (2) and context (6) are already covered by installed
+skills, and reading code (3) and architecture (10) are mostly human skills, so
+this plan adds only the gaps: guidelines 5, 8 and 9 as three skills, the
+missing spec, bug-report and edge-case pieces in the existing planning and
+verification text, and three always-on rules in `AGENTS.md`. Nothing else
+changes: no `opencode.json` change, no new dependency, no new flake input.
+
+## Background
+- 2026-12-08 survey: 36 skills already load globally. Guideline 1 is mostly
+  covered by `plan-first`, 4 by `investigate-first`, 7 by `verify-work`; 5, 8
+  and 9 have no skill.
+- A skill acts only when the model loads it (opencode docs, Skills) — that is
+  why the always-on rules go to `AGENTS.md`. opencode loads
+  `~/.config/opencode/AGENTS.md` in every project, then the project's own
+  `AGENTS.md` files, combined without conflict resolution
+  (opencode.ai/docs/instructions, checked 2026-12-08).
+- opencode's `plan` agent follows `prompts/plan.txt` and is not told to load
+  `plan-first`, so the spec bullet goes into both.
+- Cost: about 80 tokens per added skill description in every session (3 new,
+  roughly 240, my estimate) plus the `AGENTS.md` lines. That is the price of
+  the always-on layer; nothing is removed.
+
+## Constraints
+- The new skills are global and tool-agnostic: no repo-specific path in them.
+  Machine specifics stay where they are (`verify-work`, `plan-first`).
+- No duplicate of an installed skill: message format stays with
+  `caveman-commit`, diagnosis with `investigate-first`; the new skills point to
+  them by name. Both are in `~/.agents/skills`, not deployed by this flake.
+- Text only: each new skill is a `SKILL.md` with no scripts, so the per-skill-dir
+  `home.file` deploy in `claude.nix` stays as it is.
+- Each new skill is at most 45 lines; `AGENTS.md` gains bullets and loses no
+  line.
+- Index precondition: four staged files from other work are in the index —
+  `flake.lock`, `flake.nix` (mddog v1.13.0), `modules/apps/junos-mcp/default.nix`,
+  `modules/apps/junos-mcp/server.py`. The gate evaluates and reviews whatever is
+  staged. Before the build: commit them, unstage them, or accept that the
+  closure diff (step 11) and the reviewed diff (step 12) include them.
+
+## Files to touch
+| File | Change |
+|---|---|
+| `configs/claude-skills/git-checkpoint/SKILL.md` | new — guideline 5 |
+| `configs/claude-skills/security-basics/SKILL.md` | new — guideline 8 |
+| `configs/claude-skills/three-strikes/SKILL.md` | new — guideline 9 |
+| `modules/apps/claude.nix` | three `home.file` entries, one per new skill |
+| `configs/claude-skills/plan-first/SKILL.md` | inputs/outputs + example; the bug format |
+| `configs/opencode/prompts/plan.txt` | the same bullet for the `plan` agent |
+| `configs/claude-skills/verify-work/SKILL.md` | new section "Edge cases and tests" |
+| `configs/opencode/AGENTS.md` | four Rules bullets: revert point, security, three failures, skill pointer |
+| `PLAN.md` | this section |
+
+## Conventions
+Copied from existing code in this repo; nothing invented.
+
+1. **Skill file** — `configs/claude-skills/<kebab-name>/SKILL.md`. The frontmatter
+   has exactly two keys: `name:`, equal to the directory name, and a one-line
+   `description:` of two sentences — what it does, then "Use <triggers>" — with
+   no `: ` inside the value (both tools parse it as YAML). Body: `# Title`, one
+   line stating the promise, short `##` sections, imperative numbered or
+   bulleted rules. Existing sizes: 28–84 lines. Sources: `plan-first`,
+   `verify-work`, `token-hygiene` in that directory. No skill with scripts
+   exists here, and none is added.
+2. **Deploy** — `modules/apps/claude.nix`: one line per skill inside the
+   existing `home.file` set,
+   `".claude/skills/<name>".source = ../../configs/claude-skills/<name>;`,
+   directly below the `token-hygiene` entry (line 35). The comment above
+   (lines 27–31) already explains why the deploy is per skill dir.
+3. **Nix comments** — comments say why; behaviour changes carry a date (see the
+   dated notes in `modules/apps/opencode.nix`). This plan adds no option and
+   changes no behaviour, so it adds no comment.
+4. **Prompt and rules text** — `prompts/plan.txt` and `AGENTS.md` are plain text
+   wrapped at about 78 columns; `AGENTS.md` bullets start with a verb ("Never
+   invent…", "Prefer…", "Do not add…"). New lines take that voice; existing
+   lines are not reflowed.
+5. **Plan template** — in `plan-first`, template sections are `##` headings
+   inside the fenced block, each with one line of description.
+6. **Gate** — `CLAUDE.md` → "The check", steps 1–5, with the velocity override
+   on every nix command.
+7. **Error handling** — a skill file is static text with no runtime failure;
+   its checks are structural (the `rg` lines) and discovery after apply (user).
+   A wrong `source` path in `claude.nix` fails evaluation, which step 4 catches.
+   No other error-handling pattern applies.
+
+The `rg` checks below were run in the planning session on `plan-first` and
+`verify-work` and printed `1:---`, `2` and `84` as expected.
+
+## Steps
+Steps 1–8 change files; steps 9–12 are the gate. Steps 5–8 change prose that
+evaluation cannot see, so their verify is the `rg` / `git diff` line and the
+gate runs once after them.
+
+#### 1. `git-checkpoint` skill
+- [x] 1 Create `configs/claude-skills/git-checkpoint/SKILL.md`.
+  Frontmatter: `name: git-checkpoint` and
+  `description: Keep a clean revert point before and during AI changes. Use at the start of a task, before a multi-file or risky change, and when a change went wrong and must be undone.`
+  The body covers: (a) before the first edit, `git status --short` — unrelated
+  changes are not mixed in, ask the user to commit or stash them first, and
+  note the base commit (`git log --oneline -1`) as the revert point; (b) one
+  logical change per commit, files added by path, never `git add -A` or
+  `git add .` unchecked; (c) a commit follows each verified step, not one dump
+  at the end — but only when the user asked for commits, otherwise propose the
+  message and file list, and never push unasked; (d) when a change goes wrong,
+  step back to the revert point (`git restore <paths>`, `git stash`) instead of
+  patching forward, and the destructive forms (`git reset --hard`, `git clean`,
+  force-push) need explicit approval; (e) the message format is the project's
+  convention — here `caveman-commit` — referenced, not repeated.
+  - verify: `rg -n -m1 '^---$' configs/claude-skills/git-checkpoint/SKILL.md` prints `1:---`; `rg -c -e '^name: git-checkpoint$' -e '^description: [^:]+\. Use ' configs/claude-skills/git-checkpoint/SKILL.md` prints `2`; `rg -c '^' configs/claude-skills/git-checkpoint/SKILL.md` prints at most `45`.
+  — 2026-12-08: `1:---`, `2`, `39` lines.
+
+#### 2. `security-basics` skill
+- [x] 2 Create `configs/claude-skills/security-basics/SKILL.md`.
+  Frontmatter: `name: security-basics` and
+  `description: Keep secrets, unvalidated input and unvetted dependencies out of the change. Use when touching auth, config, env files, user input, network calls or dependencies, and before a commit that adds any of them.`
+  The body covers: (a) secrets — no key, token or password in code, config,
+  examples, tests or logs; they come from the environment or the project's
+  secret store; a leaked key is rotated, not only deleted; (b) input —
+  validated at every trust boundary (CLI arguments, requests, files, env) for
+  type, range, length and path; queries and commands are parameterized, never
+  interpolated; (c) auth — the check sits on the server side of every route and
+  job, default deny, the platform's hashing and comparison helpers; (d)
+  dependencies — added only when the task needs one and after asking; source,
+  maintenance and license checked; pinned; (e) before committing — the staged
+  diff is scanned for key-shaped strings, new dependencies are listed, and the
+  report names which inputs are validated and which are not.
+  - verify: the same three `rg` lines with `security-basics` in place of `git-checkpoint` → `1:---`, `2`, at most `45`.
+  — 2026-12-08: `1:---`, `2`, `43` lines.
+
+#### 3. `three-strikes` skill
+- [x] 3 Create `configs/claude-skills/three-strikes/SKILL.md`.
+  Frontmatter: `name: three-strikes` and
+  `description: Stop retrying a fix that keeps failing and change the approach. Use when the same fix has failed three times, when a loop repeats the same step, or when attempts grow instead of converging.`
+  The body covers: (a) attempts are counted per problem, not per session — three
+  failures of the same fix mean stop; (b) on the third, restore the last good
+  state (`git-checkpoint`) and put no fourth patch on top; (c) diagnose before
+  retrying — re-read the exact error, reproduce with the smallest input, find
+  the assumption every attempt shared, write the failing test first
+  (`investigate-first`); (d) change the approach — simplify, split, isolate in
+  a scratch script, or do that part by hand; (e) if still stuck, hand back a
+  report: each attempt with its exact error, steps to reproduce, expected vs
+  actual, the suspicion, and the options with their trade-offs.
+  - verify: the same three `rg` lines with `three-strikes` → `1:---`, `2`, at most `45`.
+  — 2026-12-08: `1:---`, `2`, `42` lines.
+
+#### 4. Deploy wiring and evaluation
+- [x] 4 In `modules/apps/claude.nix`, directly below the `token-hygiene` entry
+  (line 35), add three lines of the same shape —
+  `".claude/skills/git-checkpoint".source = ../../configs/claude-skills/git-checkpoint;`
+  and the two others. The comment above stays. Then gate steps 1–2:
+  `git -C ~/.omni-nix add configs/claude-skills/git-checkpoint configs/claude-skills/security-basics configs/claude-skills/three-strikes modules/apps/claude.nix`,
+  then from the repo root
+  `nix flake check --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1"`.
+  - verify: `git diff --cached --numstat -- modules/apps/claude.nix` shows `3` added and `0` removed; the flake check ends with `all checks passed!` (a wrong `source` path fails here).
+  — 2026-12-08: `git diff --cached --numstat` → `3 0`; `nix flake check …` →
+  `all checks passed!`.
+
+#### 5. `plan-first`: inputs, outputs, example, bug format
+- [x] 5 In `configs/claude-skills/plan-first/SKILL.md`, two additions, nothing
+  removed. (a) In "### 1. Clarify acceptance criteria (if missing)", after the
+  "Any constraints" bullet (line 24), the bullet
+  `Inputs and outputs, and one example of the wanted behaviour — for a bug: steps to reproduce, the exact error, expected vs actual`
+  (wrapped like its neighbours). (b) In the plan template, between `One sentence.`
+  (line 40) and `## Acceptance criteria`, the section `## Inputs / outputs and an
+  example` with the line
+  `What goes in, what comes out; one concrete example of the wanted behaviour. For a bug: steps to reproduce, the exact error, expected vs actual.`
+  (wrapped, followed by a blank line).
+  - verify: `rg -c 'expected vs actual' configs/claude-skills/plan-first/SKILL.md` prints `2`; `git diff --numstat -- configs/claude-skills/plan-first/SKILL.md` shows `0` removed.
+  — 2026-12-08: `rg -c 'expected vs actual'` → `2`; numstat `6 0`.
+
+#### 6. `plan.txt`: the same bullet for the `plan` agent
+- [x] 6 In `configs/opencode/prompts/plan.txt`, after the line
+  `- Goal, Constraints, Files to touch` (line 11), the bullet
+  `Inputs / outputs and one example of the wanted behaviour — for a bug: steps to reproduce, the exact error, expected vs actual`
+  (indented and wrapped like its neighbours).
+  - verify: `rg -n 'Inputs / outputs' configs/opencode/prompts/plan.txt` prints line 12; `git diff --numstat -- configs/opencode/prompts/plan.txt` shows `0` removed.
+  — 2026-12-08: `rg -n 'Inputs / outputs'` → line `12`; numstat `2 0`.
+
+#### 7. `verify-work`: edge cases and tests
+- [x] 7 In `configs/claude-skills/verify-work/SKILL.md`, after the existing blank
+  line below the loop (line 17) and before `## Verification commands for this
+  system`, add the section `## Edge cases and tests` with three bullets — past
+  the happy path: empty, missing, malformed and boundary input, the second run,
+  the unprivileged user; for a critical path with no test, write or request the
+  smallest test that would have caught the bug, before claiming done; for a
+  fix, reproduce the failure first and prove the fix with the same repro.
+  - verify: `rg -n '^## Edge cases and tests$' configs/claude-skills/verify-work/SKILL.md` prints `18:## Edge cases and tests`; `git diff --numstat -- configs/claude-skills/verify-work/SKILL.md` shows `0` removed; `rg -c -e '^name: verify-work$' -e '^description: [^:]+\. Use ' configs/claude-skills/verify-work/SKILL.md` still prints `2`.
+  — 2026-12-08: `18:## Edge cases and tests`; numstat `8 0`; frontmatter check still `2`.
+
+#### 8. `AGENTS.md`: the always-on rules
+- [x] 8 At the end of `## Rules` in `configs/opencode/AGENTS.md`, four bullets,
+  no existing line changed, wrapped to the file's columns:
+  - `Keep a revert point: commit or stash before a significant AI change, and commit each verified step instead of one dump at the end. The commit is the user's unless they asked for commits.`
+  - `No hardcoded keys; secrets come from the environment or the project's secret store. Validate input where it enters (arguments, requests, files); check a dependency's source, maintenance and license before adding it.`
+  - `If the same fix fails three times, stop: return to the last good state, simplify the problem, or write that part by hand — never a fourth attempt.`
+  - `The git-checkpoint, security-basics and three-strikes skills hold the procedures.`
+  - verify: `git diff --numstat -- configs/opencode/AGENTS.md` shows `0` removed; `rg -c '^- ' configs/opencode/AGENTS.md` prints `16` (was `12`).
+  — 2026-12-08: numstat `10 0`; `rg -c '^- '` → `16`.
+
+#### 9. Gate 1–2: stage everything, flake check
+- [x] 9 `git -C ~/.omni-nix add configs/claude-skills configs/opencode/AGENTS.md configs/opencode/prompts/plan.txt modules/apps/claude.nix PLAN.md`, then the flake check as in step 4.
+  - verify: `git status --short` shows every file of this plan staged (`A ` or `M ` first, nothing in the second column); the check ends with `all checks passed!`.
+  — 2026-12-08: nine files of this plan staged (`M ` / `A `, second column empty);
+  `nix flake check …` → `all checks passed!`.
+
+#### 10. Gate 3: toplevel build
+- [x] 10 `mkdir -p /tmp/opencode/vibe-skills && nix build --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1" .#nixosConfigurations.nixos-btw.config.system.build.toplevel -L -o /tmp/opencode/vibe-skills/result`
+  - verify: exit 0, and the skills are in the built tree without switching: `nix path-info -r /tmp/opencode/vibe-skills/result | rg 'home-manager'` gives the Home-Manager path (expected `…-home-manager-files`, see Open questions); `ls <that path>/.claude/skills` lists six names (`plan-first`, `verify-work`, `token-hygiene` and the three new); `cmp <that path>/.claude/skills/git-checkpoint/SKILL.md configs/claude-skills/git-checkpoint/SKILL.md` prints nothing.
+  — 2026-12-08: build exit 0 — eight derivations: `home-manager-files`, `hm-putter.json`, `home-manager-generation`, `unit-home-manager-nikos.service`, `system-units`, `etc`, `activate`, `nixos-system-nixos-btw-26.11.20261203.dd3cfca`; the Home-Manager path is `…-home-manager-files` (first open question closed); `ls` lists the six names; `cmp` of all six `SKILL.md`, `AGENTS.md` and `prompts/plan.txt` against the sources: identical.
+
+#### 11. Gate 4: closure diff
+- [x] 11 `cd /tmp/opencode/vibe-skills && nix path-info -r /tmp/opencode/vibe-skills/result | sort > new && nix path-info -r /run/current-system | sort > old`, then `comm -13 old new` (added) and `comm -23 old new` (removed).
+  - verify: added is the new Home-Manager files path and removed the old one — nothing else from this plan. If the foreign staging (see Constraints) is still there, the mddog 1.13.0 and junos-mcp paths appear too; they are not from this plan.
+  — 2026-12-08: 19 added, 16 removed (new 2468 paths, old 2465). From this plan:
+  added `hm_gitcheckpoint`, `hm_securitybasics`, `hm_threestrikes` and the new
+  `home-manager-files`; removed the old hashes of `hm_planfirst`,
+  `hm_verifywork`, `hm_AGENTS.md`, `hm_plan.txt` and the old
+  `home-manager-files`. Everything else is Home-Manager churn
+  (`home-manager-path`, `home-manager-generation`, `user-environment`, the
+  user unit, `system-units`, `etc`, `hm-putter.json`, the system) plus
+  `hm_hmfontconfigfonts.xml`, whose only diff is the embedded
+  `home-manager-path`. Foreign: `junos-mcp` and `junos-mcp-server.py` (the
+  staged junos work). mddog: one path in both closures, no difference.
+
+#### 12. Gate 5: reviewer
+- [ ] 12 `reviewer` on the staged diff — `git -C ~/.omni-nix diff --cached`, or path-limited (`-- configs modules/apps/claude.nix PLAN.md`) when the foreign staging is still there.
+  - verify: real findings are fixed and re-reviewed; the run ends with "No issues found." or the accepted findings are written here.
+
+## After the plan (user)
+- [ ] `omni-apply`.
+- [ ] Confirm the deploy: `ls -la ~/.claude/skills | rg 'git-checkpoint|security-basics|three-strikes'` shows three links into `/nix/store`; `cmp ~/.config/opencode/AGENTS.md ~/.omni-nix/configs/opencode/AGENTS.md` prints nothing; `rg -n 'three times' ~/.config/opencode/AGENTS.md` prints the new rule.
+- [ ] Start a new opencode session in any project: the three skills are in its skill list.
+- [ ] No `.backup` files are expected (the paths are new); remove any that appeared under `~/.claude/skills/` after checking them.
+- [ ] Commit this plan's files; commit whatever was staged from other work separately.
+- [ ] Move this section to `docs/plan-archive.md` when done.

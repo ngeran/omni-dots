@@ -1,4 +1,4 @@
-# modules/apps/junos-mcp — read-only Junos MCP server (FastMCP + PyEZ)
+# modules/apps/junos-mcp — read-only Junos MCP server (MCP SDK MCPServer + PyEZ)
 #
 # Lets opencode SEE live lab state ("show bgp summary on p3") through typed
 # tools instead of raw SSH — wired in modules/apps/opencode.nix (the `junos`
@@ -46,7 +46,7 @@ let
   };
 
   env = pkgs.python3.withPackages (p: [
-    p.mcp # official MCP SDK (includes FastMCP); see server.py import note
+    p.mcp # official MCP SDK (includes MCPServer); see server.py import note
     pyez
   ]);
 
