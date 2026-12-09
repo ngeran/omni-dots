@@ -482,7 +482,7 @@ approved; only the editing/locking/staging becomes automatic.
 
 # PLAN — global vibe-coding skills and rules (`nixos-btw`)
 
-Status: **built, gates 1–4 passed** (2026-12-08) — reviewer (gate 5) pending.
+Status: **built and gated, awaiting `omni-apply` + the closing ledger commit** (2026-12-08).
 Date: 2026-12-08
 Session scope: make opencode follow the ten vibe-coding guidelines in every
 project by building only what is missing. Chosen with the user: the new skills
@@ -548,7 +548,7 @@ changes: no `opencode.json` change, no new dependency, no new flake input.
   staged. Before the build: commit them, unstage them, or accept that the
   closure diff (step 11) and the reviewed diff (step 12) include them.
   Accepted; the user then committed them as `b3cea81` on 2026-12-08, together
-  with this plan's files, so only the review fixes are staged on top.
+  with this plan's files; the review fixes became `c692a9f`, same day.
 
 ## Files to touch
 | File | Change |
@@ -752,7 +752,7 @@ gate runs once after them.
   Re-run after the review fixes: 19 added, 16 removed again, the same names.
 
 #### 12. Gate 5: reviewer
-- [ ] 12 `reviewer` on the staged diff — `git -C ~/.omni-nix diff --cached`, or path-limited (`-- configs modules/apps/claude.nix PLAN.md`) when the foreign staging is still there.
+- [x] 12 `reviewer` on the staged diff — `git -C ~/.omni-nix diff --cached`, or path-limited (`-- configs modules/apps/claude.nix PLAN.md`) when the foreign staging is still there.
   - verify: real findings are fixed and re-reviewed; the run ends with "No issues found." or the accepted findings are written here.
   — 2026-12-08: first run on the path-limited diff, while the other staged
   work was still in the index: three findings, all fixed the same day —
@@ -761,7 +761,8 @@ gate runs once after them.
   `AGENTS.md` bullets start with a verb (step 8). One own finding fixed with
   them: `three-strikes` rule 7 (step 3). Gates 1–4 re-run on the fixed
   files: `all checks passed!`, build exit 0, `cmp` identical ×8, closure 19
-  added / 16 removed. Re-review: pending.
+  added / 16 removed. Re-review on the full staged diff (the other work was
+  committed by then): "No issues found."
 
 ## After the plan (user)
 - [ ] `omni-apply`.
@@ -770,5 +771,6 @@ gate runs once after them.
 - [ ] No `.backup` files are expected (the paths are new); remove any that appeared under `~/.claude/skills/` after checking them.
 - [x] Commit this plan's files; commit whatever was staged from other work
   separately. — Done by the user 2026-12-08 as `b3cea81`, in one commit.
-- [ ] Commit the review fixes and this ledger update after `omni-apply`.
+- [ ] Commit the closing ledger lines (step 12, Status) after `omni-apply`;
+  the review fixes were committed as `c692a9f` on 2026-12-08.
 - [ ] Move this section to `docs/plan-archive.md` when done.
