@@ -547,6 +547,8 @@ changes: no `opencode.json` change, no new dependency, no new flake input.
   `modules/apps/junos-mcp/server.py`. The gate evaluates and reviews whatever is
   staged. Before the build: commit them, unstage them, or accept that the
   closure diff (step 11) and the reviewed diff (step 12) include them.
+  Accepted; the user then committed them as `b3cea81` on 2026-12-08, together
+  with this plan's files, so only the review fixes are staged on top.
 
 ## Files to touch
 | File | Change |
@@ -617,7 +619,12 @@ gate runs once after them.
   force-push) need explicit approval; (e) the message format is the project's
   convention — here `caveman-commit` — referenced, not repeated.
   - verify: `rg -n -m1 '^---$' configs/claude-skills/git-checkpoint/SKILL.md` prints `1:---`; `rg -c -e '^name: git-checkpoint$' -e '^description: [^:]+\. Use ' configs/claude-skills/git-checkpoint/SKILL.md` prints `2`; `rg -c '^' configs/claude-skills/git-checkpoint/SKILL.md` prints at most `45`.
-  — 2026-12-08: `1:---`, `2`, `39` lines.
+  — 2026-12-08: `1:---`, `2`, `39` lines. Changed after the reviewer, same
+  day: `git restore <paths>` drops uncommitted edits for good, so rule 8 now
+  names `git stash` as the way that keeps them and rule 9 gates
+  `git restore <paths>` with the other destructive forms. A deliberate
+  change to (d), which lists it as an ordinary step-back tool. Re-checked:
+  `1:---`, `2`, `40` lines.
 
 #### 2. `security-basics` skill
 - [x] 2 Create `configs/claude-skills/security-basics/SKILL.md`.
@@ -651,7 +658,9 @@ gate runs once after them.
   report: each attempt with its exact error, steps to reproduce, expected vs
   actual, the suspicion, and the options with their trade-offs.
   - verify: the same three `rg` lines with `three-strikes` → `1:---`, `2`, at most `45`.
-  — 2026-12-08: `1:---`, `2`, `42` lines.
+  — 2026-12-08: `1:---`, `2`, `42` lines. Own review, same day: rule 7 now
+  says `investigate-first` has the method for finding the cause — it does not
+  cover writing tests. Re-checked: `1:---`, `2`, `43` lines.
 
 #### 4. Deploy wiring and evaluation
 - [x] 4 In `modules/apps/claude.nix`, directly below the `token-hygiene` entry
@@ -685,6 +694,9 @@ gate runs once after them.
   (indented and wrapped like its neighbours).
   - verify: `rg -n 'Inputs / outputs' configs/opencode/prompts/plan.txt` prints line 12; `git diff --numstat -- configs/opencode/prompts/plan.txt` shows `0` removed.
   — 2026-12-08: `rg -n 'Inputs / outputs'` → line `12`; numstat `2 0`.
+  Reviewer, same day: the two lines carried one leading space too many; they
+  now sit at 3 and 5 like their neighbours. `rg -n '^   - '` → lines 10, 11,
+  12, 14, 17.
 
 #### 7. `verify-work`: edge cases and tests
 - [x] 7 In `configs/claude-skills/verify-work/SKILL.md`, after the existing blank
@@ -705,7 +717,13 @@ gate runs once after them.
   - `If the same fix fails three times, stop: return to the last good state, simplify the problem, or write that part by hand — never a fourth attempt.`
   - `The git-checkpoint, security-basics and three-strikes skills hold the procedures.`
   - verify: `git diff --numstat -- configs/opencode/AGENTS.md` shows `0` removed; `rg -c '^- ' configs/opencode/AGENTS.md` prints `16` (was `12`).
-  — 2026-12-08: numstat `10 0`; `rg -c '^- '` → `16`.
+  — 2026-12-08: numstat `10 0`; `rg -c '^- '` → `16`. Reviewer, same day:
+  three of the four bullets did not start with a verb, as Conventions 4
+  requires — step 8's text and Conventions 4 disagreed. Only the opening
+  words changed; the meaning did not: "No hardcoded keys;" is now "Never
+  hardcode keys:", "If the same fix fails three times, stop:" is "Stop when
+  the same fix fails three times:", and "The … skills hold the procedures."
+  is "Use the … skills for the procedures.". Still numstat `10 0`, `16`.
 
 #### 9. Gate 1–2: stage everything, flake check
 - [x] 9 `git -C ~/.omni-nix add configs/claude-skills configs/opencode/AGENTS.md configs/opencode/prompts/plan.txt modules/apps/claude.nix PLAN.md`, then the flake check as in step 4.
@@ -716,7 +734,7 @@ gate runs once after them.
 #### 10. Gate 3: toplevel build
 - [x] 10 `mkdir -p /tmp/opencode/vibe-skills && nix build --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1" .#nixosConfigurations.nixos-btw.config.system.build.toplevel -L -o /tmp/opencode/vibe-skills/result`
   - verify: exit 0, and the skills are in the built tree without switching: `nix path-info -r /tmp/opencode/vibe-skills/result | rg 'home-manager'` gives the Home-Manager path (expected `…-home-manager-files`, see Open questions); `ls <that path>/.claude/skills` lists six names (`plan-first`, `verify-work`, `token-hygiene` and the three new); `cmp <that path>/.claude/skills/git-checkpoint/SKILL.md configs/claude-skills/git-checkpoint/SKILL.md` prints nothing.
-  — 2026-12-08: build exit 0 — eight derivations: `home-manager-files`, `hm-putter.json`, `home-manager-generation`, `unit-home-manager-nikos.service`, `system-units`, `etc`, `activate`, `nixos-system-nixos-btw-26.11.20261203.dd3cfca`; the Home-Manager path is `…-home-manager-files` (first open question closed); `ls` lists the six names; `cmp` of all six `SKILL.md`, `AGENTS.md` and `prompts/plan.txt` against the sources: identical.
+  — 2026-12-08: build exit 0 — eight derivations: `home-manager-files`, `hm-putter.json`, `home-manager-generation`, `unit-home-manager-nikos.service`, `system-units`, `etc`, `activate`, `nixos-system-nixos-btw-26.11.20261203.dd3cfca`; the Home-Manager path is `…-home-manager-files` (first open question closed); `ls` lists the six names; `cmp` of all six `SKILL.md`, `AGENTS.md` and `prompts/plan.txt` against the sources: identical. Rebuilt after the review fixes, same day: exit 0, the same eight derivations, Home-Manager path `ykd06fhj…-home-manager-files`; `cmp` identical for all eight files.
 
 #### 11. Gate 4: closure diff
 - [x] 11 `cd /tmp/opencode/vibe-skills && nix path-info -r /tmp/opencode/vibe-skills/result | sort > new && nix path-info -r /run/current-system | sort > old`, then `comm -13 old new` (added) and `comm -23 old new` (removed).
@@ -731,15 +749,26 @@ gate runs once after them.
   `hm_hmfontconfigfonts.xml`, whose only diff is the embedded
   `home-manager-path`. Foreign: `junos-mcp` and `junos-mcp-server.py` (the
   staged junos work). mddog: one path in both closures, no difference.
+  Re-run after the review fixes: 19 added, 16 removed again, the same names.
 
 #### 12. Gate 5: reviewer
 - [ ] 12 `reviewer` on the staged diff — `git -C ~/.omni-nix diff --cached`, or path-limited (`-- configs modules/apps/claude.nix PLAN.md`) when the foreign staging is still there.
   - verify: real findings are fixed and re-reviewed; the run ends with "No issues found." or the accepted findings are written here.
+  — 2026-12-08: first run on the path-limited diff, while the other staged
+  work was still in the index: three findings, all fixed the same day —
+  `git-checkpoint` rules 8–9 (`git restore <paths>` now gated, see step 1);
+  `plan.txt` lines 12–13 indented like their neighbours (step 6); three
+  `AGENTS.md` bullets start with a verb (step 8). One own finding fixed with
+  them: `three-strikes` rule 7 (step 3). Gates 1–4 re-run on the fixed
+  files: `all checks passed!`, build exit 0, `cmp` identical ×8, closure 19
+  added / 16 removed. Re-review: pending.
 
 ## After the plan (user)
 - [ ] `omni-apply`.
 - [ ] Confirm the deploy: `ls -la ~/.claude/skills | rg 'git-checkpoint|security-basics|three-strikes'` shows three links into `/nix/store`; `cmp ~/.config/opencode/AGENTS.md ~/.omni-nix/configs/opencode/AGENTS.md` prints nothing; `rg -n 'three times' ~/.config/opencode/AGENTS.md` prints the new rule.
 - [ ] Start a new opencode session in any project: the three skills are in its skill list.
 - [ ] No `.backup` files are expected (the paths are new); remove any that appeared under `~/.claude/skills/` after checking them.
-- [ ] Commit this plan's files; commit whatever was staged from other work separately.
+- [x] Commit this plan's files; commit whatever was staged from other work
+  separately. — Done by the user 2026-12-08 as `b3cea81`, in one commit.
+- [ ] Commit the review fixes and this ledger update after `omni-apply`.
 - [ ] Move this section to `docs/plan-archive.md` when done.

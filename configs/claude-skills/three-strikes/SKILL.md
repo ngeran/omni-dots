@@ -25,7 +25,8 @@ of the same fix mean the approach is wrong, not the attempt.
 4. Re-read the exact error. Quote it; do not summarize it.
 5. Reproduce with the smallest input that triggers it.
 6. Find the assumption every attempt shared — that is the one to test.
-7. Write the failing test first. `investigate-first` has the method.
+7. Write the failing test first. `investigate-first` has the method for
+   finding the cause.
 
 ## Change the approach
 

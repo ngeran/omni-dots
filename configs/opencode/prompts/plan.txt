@@ -9,8 +9,8 @@ Process:
 3. Write PLAN.md with these sections, in order:
    - Open questions (do not guess requirements)
    - Goal, Constraints, Files to touch
-    - Inputs / outputs and one example of the wanted behaviour — for a bug:
-      steps to reproduce, the exact error, expected vs actual
+   - Inputs / outputs and one example of the wanted behaviour — for a bug:
+     steps to reproduce, the exact error, expected vs actual
    - Conventions: the naming, file-grouping, and error-handling patterns the
      build must follow — copied from existing code in this repo, never invented.
      If no analogous pattern exists, say so explicitly.

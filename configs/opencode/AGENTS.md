@@ -25,10 +25,10 @@
 - Keep a revert point: commit or stash before a significant AI change, and
   commit each verified step instead of one dump at the end. The commit is the
   user's unless they asked for commits.
-- No hardcoded keys; secrets come from the environment or the project's secret
-  store. Validate input where it enters (arguments, requests, files); check a
-  dependency's source, maintenance and license before adding it.
-- If the same fix fails three times, stop: return to the last good state,
+- Never hardcode keys: secrets come from the environment or the project's
+  secret store. Validate input where it enters (arguments, requests, files);
+  check a dependency's source, maintenance and license before adding it.
+- Stop when the same fix fails three times: return to the last good state,
   simplify the problem, or write that part by hand — never a fourth attempt.
-- The git-checkpoint, security-basics and three-strikes skills hold the
+- Use the git-checkpoint, security-basics and three-strikes skills for the
   procedures.

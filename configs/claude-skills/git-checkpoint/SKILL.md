@@ -28,10 +28,11 @@ in commits small enough to revert one at a time.
 
 ## When a change goes wrong
 
-8. Step back to the revert point instead of patching forward: `git restore
-   <paths>` for uncommitted edits, `git stash` to set them aside.
-9. The destructive forms — `git reset --hard`, `git clean`, force-push — need
-   the user's explicit approval, every time.
+8. Step back to the revert point instead of patching forward: `git stash` sets
+   uncommitted edits aside and keeps them; `git restore <paths>` drops them
+   for good.
+9. Whatever drops work for good — `git restore <paths>`, `git reset --hard`,
+   `git clean`, force-push — needs the user's explicit approval, every time.
 
 ## Commit message
 
