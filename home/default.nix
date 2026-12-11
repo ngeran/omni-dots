@@ -35,6 +35,17 @@
   home.username = "nikos";
   home.homeDirectory = "/home/nikos";
 
+  # ── Strata LLM engine (user-installed, outside Nix) ─────────────────────────
+  # Strata is installed by its own installer under ~/.local/share/strata (not
+  # the Nix store), so no package pulls it in. Prepend its bin dir so `strata`
+  # resolves in every new shell. `$HOME` is expanded by HM at shell-init time
+  # (home.sessionPath is a double-quoted context); the install is user-managed
+  # and survives rebuilds. Launching the CUDA engine still needs
+  # LD_LIBRARY_PATH=/run/opengl-driver/lib — that stays a per-launch export,
+  # not a global session variable, because it would shadow driver libs for
+  # every other app.
+  home.sessionPath = [ "$HOME/.local/share/strata/bin" ];
+
   # Enable the standalone `home-manager` CLI so you can run `home-manager switch`
   # directly. The flake still owns activation via nixos-rebuild (omni-apply).
   programs.home-manager.enable = true;
