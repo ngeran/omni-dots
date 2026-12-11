@@ -2,23 +2,23 @@
   "photocraft": {
     "displayName": "PhotoCraft",
     "repo": "storytold/photocraft",
-    "version": "0.24.4",
-    "url": "https://github.com/storytold/photocraft/releases/download/v0.24.4/photocraft-0.24.4-linux-x86_64.AppImage",
-    "hash": "sha256-8O4VzeTKO5iCR30mtudEWQXugw6/ceLWqY9SamdKLCc="
+    "version": "0.24.5",
+    "url": "https://github.com/storytold/photocraft/releases/download/v0.24.5/photocraft-0.24.5-linux-x86_64.AppImage",
+    "hash": "sha256-YdOyOq3cAgi/zvvwa4N67+HGtnkC67NlkEHKbSgtYAw="
   },
   "vectorcraft": {
     "displayName": "VectorCraft",
     "repo": "storytold/vectorcraft",
-    "version": "0.25.3",
-    "url": "https://github.com/storytold/vectorcraft/releases/download/v0.25.3/vectorcraft-0.25.3-linux-x86_64.AppImage",
-    "hash": "sha256-3gewiNVkW1x5t0c/FYQTd8ga3krgGG3Gw2SkfNknF0Q="
+    "version": "0.25.3-nightly.20261210.48490319672.1.gf6f77a6eaf75",
+    "url": "https://github.com/storytold/vectorcraft/releases/download/v0.25.3-nightly.20261210.48490319672.1.gf6f77a6eaf75/vectorcraft-0.25.3-nightly.20261210.48490319672.1.gf6f77a6eaf75-linux-x86_64.AppImage",
+    "hash": "sha256-bW/UAhKvKXnpDq7l7NP4QeMcOAYk0uHStxoCYSZTiWE="
   },
   "pdfcraft": {
     "displayName": "PdfCraft",
     "repo": "storytold/pdfcraft",
-    "version": "0.23.2-nightly.20261209.48258218110.1.g48e99a2f6ba1",
-    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261209.48258218110.1.g48e99a2f6ba1/pdfcraft-0.23.2-nightly.20261209.48258218110.1.g48e99a2f6ba1-linux-x86_64.AppImage",
-    "hash": "sha256-8/cJLikmT7xrmDJbf8jNwJ+FWKIag1zEWa+OoJjwYXA="
+    "version": "0.23.2-nightly.20261210.48502026417.1.gdeb20c391c10",
+    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261210.48502026417.1.gdeb20c391c10/pdfcraft-0.23.2-nightly.20261210.48502026417.1.gdeb20c391c10-linux-x86_64.AppImage",
+    "hash": "sha256-gUpQsa+P/++6E8jTE1uNG/8UuHVo1cUw/R41JSXrqxw="
   },
   "mddog": {
     "displayName": "mddog",
