@@ -42,8 +42,8 @@
 | `~/.config/opencode/cli.json` | **Unmanaged local file** | OpenCode V2 TUI settings (`theme`, `diffs`, `sidebar`, `thinking`, `animations`) |
 | `~/.config/opencode/dcp.jsonc` | **Unmanaged local file** | Dynamic Context Pruning (`@tarquinen/opencode-dcp`) settings |
 | `~/.config/opencode/skills/impeccable/` & `commands/impeccable.md` | **Unmanaged local files** | Installed `impeccable` v4.6.0 UI design/polish/live-browser skill (reads project `DESIGN.md`); separate from `~/.claude/skills/impeccable/` by design (different tool names & script paths — do not symlink) |
-| `~/.claude/skills/*` | Hybrid (Nix HM + unmanaged) | Auto-discovered by OpenCode V2. Nix-managed (`modules/apps/claude.nix`): `plan-first`, `verify-work`, `token-hygiene`, `git-checkpoint`, `security-basics`, `three-strikes`; unmanaged/links: `code-organization`, `plan-tracker`, `project-pipeline`, `safe-delete`, `token-server`, `wrangler`, `impeccable`, plus links into `~/.agents/skills/` |
-| `~/.agents/skills/*` | **Unmanaged local dir** | Auto-discovered by OpenCode V2 (`alibi`, `cavecrew`, `caveman*`, `investigate-first`, `lean-build`, `migration`, `safe-refactor`, `surgical-patch`, `verify-and-stop`, etc.; `alibi-v2`'s 5 sub-skills are project-scoped inside `alibi-v2/.agents/skills/`) |
+| `~/.claude/skills/*` | Hybrid (Nix HM + unmanaged) | Auto-discovered by OpenCode V2. Nix-managed (`modules/apps/claude.nix`): `plan-first`, `verify-work`, `token-hygiene`, `git-checkpoint`, `security-basics`, `three-strikes`; unmanaged: `code-organization`, `project-pipeline`, `wrangler` (`disable-model-invocation: true`), `impeccable`, plus symlinks into `~/.agents/skills/` (for Claude Code discovery) |
+| `~/.agents/skills/*` | **Unmanaged local dir** | Auto-discovered by OpenCode V2 (`investigate-first`, `lean-build`, `migration`, `safe-refactor`, `surgical-patch`, plus manual-only `disable-model-invocation: true` skills `caveman*`, `find-skills`, `megacave`, `ultracave`; repo-specific skills live inside their own repos: `~/github/ngeran/alibi/.agents/skills/alibi`, `~/github/ngeran/alibi-v2/.agents/skills/*`, `~/.config/quickshell/.claude/skills/safe-delete`) |
 | `~/.config/secrets/zai_key` | Out-of-tree secret (gitignored) | Raw Z.ai API key; exported as `ZAI_API_KEY` at bash startup (`modules/apps/opencode.nix` `programs.bash.initExtra`); shared with Claude Code (`modules/apps/essentials.nix`) |
 | `~/.local/share/opencode/` | Runtime state & logs | Auth, DB, and `log/opencode.log` (never delete/edit DB while diagnosing) |
 
@@ -93,9 +93,9 @@
 - **Agents (`agents.*`):**
   - `plan` (`zai-gateway/glm-5.4`, `steps = 24`, `system = "{file:./prompts/plan.txt}"`): read-only except `PLAN.md` / `**/PLAN.md` (and OpenCode V2 Plan mode `/home/nikos/.opencode/plan`), read-only shell allowlist including `git -C * {status,diff,log,show} *` + trailing mutating-git denies, `webfetch = "allow"`, `context7_* = "allow"`.
   - `build` (`zai-gateway/glm-5.4`, `system = "{file:./prompts/build.txt}"`): inherits global permissions + `context7_* = "allow"`.
-  - `explore` (`zai-gateway/glm-5.3-flash`, `steps = 16`): read-only codebase search subagent.
+  - `explore` (`zai-gateway/glm-5.3-flash`, `steps = 16`): read-only codebase search subagent (`skill: *` denied so it does not pay the `<available_skills>` prompt cost on every spawn).
   - `title` (`zai-gateway/glm-5.3-flash`): session title generation (replaces deprecated `small_model`).
-  - `reviewer` (`agents/reviewer.md`, V2 frontmatter: `mode: subagent`, `zai-gateway/glm-5.3-flash`, `request.body.temperature: 0.1`, `steps: 12`): read-only diff reviewer against `PLAN.md`, allows `git -C * {diff,status,log,show} *` + trailing mutating-git denies.
+  - `reviewer` (`agents/reviewer.md`, V2 frontmatter: `mode: subagent`, `zai-gateway/glm-5.3-flash`, `request.body.temperature: 0.1`, `steps: 12`): read-only diff reviewer against `PLAN.md`, denies `skill: *`, allows `git -C * {diff,status,log,show} *` + trailing mutating-git denies.
 - **Slash commands:** `/plan` (`commands/plan.md`), `/ship` (`commands/ship.md`), `/impeccable` (unmanaged `commands/impeccable.md`).
 - **Private / zero-cloud repos (`local-only.opencode.json`):**
   To lock a sensitive repo strictly to local models (blocking Z.ai / cloud providers for main sessions, `plan`, `build`, `explore`, `reviewer`, `title`, `summary`, and `compaction`):

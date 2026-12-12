@@ -272,6 +272,11 @@ in
         explore = {
           model = "zai-gateway/glm-5.3-flash";
           steps = 16;
+          # Read-only codebase search subagent does not need the global
+          # <available_skills> catalog (~1.5k+ tokens per subagent spawn).
+          permissions = [
+            { action = "skill"; resource = "*"; effect = "deny"; }
+          ];
         };
 
         # Native V2 replacement for V1 `small_model`: session title generation

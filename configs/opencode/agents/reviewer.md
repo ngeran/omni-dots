@@ -13,6 +13,9 @@ permissions:
   - action: webfetch
     resource: "*"
     effect: deny
+  - action: skill
+    resource: "*"
+    effect: deny
   - action: shell
     resource: "*"
     effect: deny
