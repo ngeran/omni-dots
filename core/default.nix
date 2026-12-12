@@ -114,6 +114,20 @@
   # `settings.Journal` and lands as the same journald.conf line.)
   services.journald.settings.Journal.SyncIntervalSec = "15s";
 
+  # Journal size cap — backstop against one runaway process filling the disk.
+  # 2026-11-01: quickshell's SystemClock DST bug re-armed a 1 ms timer for the
+  # whole repeated fall-back hour and wrote ~2.9 million warnings (~1.8 GB) in
+  # 60 minutes. The user-level velocity-logcap timer now truncates quickshell's
+  # own runtime logs, but nothing bounds the journal, which receives every
+  # process's output. 500M holds months of normal desktop noise; 200M for the
+  # volatile /run journal is plenty while it exists; 1 month retention keeps
+  # history long enough to debug a regression but not forever. Journald only
+  # deletes archived files, so the first rotation after activation is what
+  # brings the current 1.8 GB down.
+  services.journald.settings.Journal.SystemMaxUse = "500M";
+  services.journald.settings.Journal.RuntimeMaxUse = "200M";
+  services.journald.settings.Journal.MaxRetentionSec = "1month";
+
   # =========================================================================
   # Performance + stability (desktop, always-on-AC)
   # =========================================================================
