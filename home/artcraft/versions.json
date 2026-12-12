@@ -16,9 +16,9 @@
   "pdfcraft": {
     "displayName": "PdfCraft",
     "repo": "storytold/pdfcraft",
-    "version": "0.23.2-nightly.20261210.48502026417.1.gdeb20c391c10",
-    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261210.48502026417.1.gdeb20c391c10/pdfcraft-0.23.2-nightly.20261210.48502026417.1.gdeb20c391c10-linux-x86_64.AppImage",
-    "hash": "sha256-gUpQsa+P/++6E8jTE1uNG/8UuHVo1cUw/R41JSXrqxw="
+    "version": "0.23.2-nightly.20261212.48950674892.1.g4ba163843b92",
+    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261212.48950674892.1.g4ba163843b92/pdfcraft-0.23.2-nightly.20261212.48950674892.1.g4ba163843b92-linux-x86_64.AppImage",
+    "hash": "sha256-3RSFq/4lVnwWwyr0Ci1TUiDG7YXL+1g1mZDkZ7XYn6c="
   },
   "mddog": {
     "displayName": "mddog",
