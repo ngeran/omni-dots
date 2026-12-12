@@ -27,5 +27,13 @@
     "input": "mddog",
     "updatable": true,
     "bin": "mdd"
+  },
+  "rust-anything": {
+    "displayName": "rust-anything",
+    "repo": "erkamyaman/rust-anything",
+    "kind": "flake",
+    "input": "rust-anything",
+    "updatable": true,
+    "bin": "rust-anything"
   }
 }

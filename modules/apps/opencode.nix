@@ -48,15 +48,78 @@ let
   # binds 127.0.0.1:11434 only, and on this box `localhost` may resolve to
   # ::1 first, which would refuse the connection.
   ollamaBase = "http://127.0.0.1:11434/v1";
+
+  # Safe fast-forward updater for rolling-main repos under ~/github/ai-plugins
+  # (TokenEconomizer, awesome-design-md, fireworks-tech-graph). Skips dirty
+  # repos rather than resetting or stashing user work, and exits non-zero if
+  # any pull fails.
+  aiPluginsUpdate = pkgs.writeShellApplication {
+    name = "ai-plugins-update";
+    runtimeInputs = [
+      pkgs.git
+      pkgs.coreutils
+      pkgs.gnused
+    ];
+    text = ''
+      plugins_dir="${aiPluginsDir}"
+      if [[ ! -d "$plugins_dir" ]]; then
+        printf 'ai-plugins-update: directory not found: %s\n' "$plugins_dir" >&2
+        exit 1
+      fi
+
+      shopt -s nullglob
+      failed=0
+      checked=0
+
+      for repo in "$plugins_dir"/*; do
+        [[ -e "$repo/.git" ]] || continue
+        name="$(basename "$repo")"
+        checked=$((checked + 1))
+
+        if [[ -n "$(git -C "$repo" status --porcelain)" ]]; then
+          printf '[skip] %s (working tree has uncommitted changes)\n' "$name"
+          continue
+        fi
+
+        before="$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || true)"
+        if [[ -z "$before" ]]; then
+          printf '[skip] %s (no commits on HEAD)\n' "$name"
+          continue
+        fi
+
+        if ! git -C "$repo" pull --ff-only --quiet; then
+          printf '[fail] %s (git pull --ff-only failed)\n' "$name" >&2
+          failed=1
+          continue
+        fi
+
+        after="$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || true)"
+        if [[ -z "$after" || "$before" == "$after" ]]; then
+          printf '[ok]   %s (%s, up to date)\n' "$name" "''${after:-$before}"
+        else
+          printf '[upd]  %s (%s -> %s)\n' "$name" "$before" "$after"
+          git -C "$repo" log --oneline "$before..$after" | sed 's/^/         /'
+        fi
+      done
+
+      if [[ "$checked" -eq 0 ]]; then
+        printf 'ai-plugins-update: no git repositories found in %s\n' "$plugins_dir"
+      fi
+
+      exit "$failed"
+    '';
+  };
 in
 {
   config = lib.mkIf isSupported {
     # 1. Install the CLI (upstream flake, pinned to a tag — see the let block),
     #    plus node — the MCP servers below are npm-distributed and launch
-    #    through npx by absolute store path (no PATH dependence).
+    #    through npx by absolute store path (no PATH dependence) — and the
+    #    rolling-main updater for ~/github/ai-plugins.
     home.packages = [
       opencodePkg
       pkgs.nodejs
+      aiPluginsUpdate
     ];
 
     # 2. Shell alias, mirroring `c`/`cc` for claude.
@@ -366,6 +429,12 @@ in
     # ./prompts/plan.txt -> ~/.config/opencode/prompts/plan.txt.
     xdg.configFile."opencode/AGENTS.md".source =
       ../../configs/opencode/AGENTS.md;
+    # LLM-readable configuration reference deployed to BOTH ~/.opencode and
+    # ~/.config/opencode (per-file so both directories stay writable).
+    home.file.".opencode/CONFIGURATION.md".source =
+      ../../configs/opencode/CONFIGURATION.md;
+    xdg.configFile."opencode/CONFIGURATION.md".source =
+      ../../configs/opencode/CONFIGURATION.md;
     xdg.configFile."opencode/prompts/plan.txt".source =
       ../../configs/opencode/prompts/plan.txt;
     xdg.configFile."opencode/prompts/build.txt".source =
@@ -384,6 +453,21 @@ in
       ../../configs/opencode/skills/quickshell/SKILL.md;
     xdg.configFile."opencode/skills/python/SKILL.md".source =
       ../../configs/opencode/skills/python/SKILL.md;
+    xdg.configFile."opencode/skills/design-catalog/SKILL.md".source =
+      ../../configs/opencode/skills/design-catalog/SKILL.md;
+    xdg.configFile."opencode/skills/diagrams/SKILL.md".source =
+      ../../configs/opencode/skills/diagrams/SKILL.md;
+
+    # Version-locked skill from the same flake input that builds the binary
+    # (modules/apps/rust-anything.nix), so CLI flags and skill docs stay in sync.
+    xdg.configFile."opencode/skills/rust-anything".source =
+      "${inputs.rust-anything}/skills/rust-anything";
+
+    # Rolling-main skill checkout in ~/github/ai-plugins; updated via
+    # `ai-plugins-update` with no rebuild (matching TokenEconomizer below).
+    xdg.configFile."opencode/skills/fireworks-tech-graph".source =
+      config.lib.file.mkOutOfStoreSymlink
+        "${aiPluginsDir}/fireworks-tech-graph/skills/fireworks-tech-graph";
 
     # ── Global plugin: TokenEconomizer ─────────────────────────────────────
     # Microsoft Research's cost-control plugin (micro-skills / loop guard).

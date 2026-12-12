@@ -87,6 +87,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # -- RUST-ANYTHING (behavioral verification harness for Python/Go -> Rust ports) --
+    # Consumed via its upstream flake (buildRustPackage + committed Cargo.lock),
+    # pinned to a release tag like mddog/netwatch. Note: do NOT repeat the
+    # github:<owner>/<repo>/ prefix in comments here — artcraft-upgrade.sh
+    # requires an exact single match in flake.nix to rewrite the tag safely.
+    rust-anything = {
+      url = "github:erkamyaman/rust-anything/v5.3.1";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # -- OPENCODE (AI coding agent CLI) --
     # sst/opencode: consumed as a SOURCE pin (same pattern as netwatch/mddog),
     # tag v2.4.5, nixpkgs follows ours. We do NOT use its `packages` output:

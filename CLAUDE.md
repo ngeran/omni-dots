@@ -64,7 +64,7 @@ Where things are, so nobody has to rediscover it. Paths are real (checked 2026-1
 | `hosts/desktop/hardware-configuration.nix` | generated — hands off |
 | `home/default.nix` | wiring hub for everything user-level; the `omni-*` aliases |
 | `home/apps.nix` | cursor, GTK/Qt theme, dark mode |
-| `home/artcraft/` | ArtCraft apps pinned in `versions.json`; `artcraft-check` / `artcraft-upgrade` (also bumps the mddog flake tag) |
+| `home/artcraft/` | ArtCraft apps pinned in `versions.json`; `artcraft-check` / `artcraft-upgrade` (also bumps the `mddog` & `rust-anything` flake tags) |
 | `home/chromium.nix` | Chromium + its flags |
 | `home/devshell.nix` | direnv + nix-direnv (project shells) |
 | `home/dotfiles.nix` | deploys `configs/` into `~/.config` |
@@ -78,9 +78,11 @@ Where things are, so nobody has to rediscover it. Paths are real (checked 2026-1
 | `modules/apps/nixvim/default.nix` | the whole Neovim config |
 | `modules/apps/video-editing.nix` | DaVinci Resolve + Blender |
 | `modules/apps/claude.nix` | Claude Code + the skills in `configs/claude-skills/` |
-| `modules/apps/opencode.nix` | OpenCode: providers, MCP servers, config deployed from `configs/opencode/` |
+| `modules/apps/opencode.nix` | OpenCode: providers, MCP servers, `ai-plugins-update`, config/skills/`CONFIGURATION.md` deployed from `configs/opencode/` |
 | `modules/apps/junos-mcp/` | read-only Junos MCP server (`default.nix` + `server.py`) |
 | `modules/apps/mddog.nix` | mddog, from its tag-pinned upstream flake (tag bumped by `artcraft-upgrade`) |
+| `modules/apps/rust-anything.nix` | rust-anything, from its tag-pinned upstream flake (tag bumped by `artcraft-upgrade`) |
+| `modules/apps/diagrams.nix` | `d2`, `librsvg`, and Nix-wrapped `fireworks-tech-graph` CLI (`cairosvg` + `pillow`) |
 | `modules/audio.nix` · `bluetooth.nix` · `fonts.nix` · `ssh.nix` | what the names say |
 | `modules/ghost-drive.nix` | suppresses the MSI monitor's fake 22 KB USB disk |
 | `modules/greetd.nix` | tuigreet → `start-hyprland` |

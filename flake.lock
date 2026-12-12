@@ -394,8 +394,30 @@
         "nixpkgs": "nixpkgs",
         "nixvim": "nixvim",
         "opencode": "opencode",
+        "rust-anything": "rust-anything",
         "stylix": "stylix",
         "velocity": "velocity"
+      }
+    },
+    "rust-anything": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796927787,
+        "narHash": "sha256-H7OBKOqhmPRBevE+7VXHLz65T4B2KcKEHp2D2IHh2Pk=",
+        "owner": "erkamyaman",
+        "repo": "rust-anything",
+        "rev": "78a9f97d326b5f6b2ce44575b8d1cf51b8acb5db",
+        "type": "github"
+      },
+      "original": {
+        "owner": "erkamyaman",
+        "ref": "v5.3.1",
+        "repo": "rust-anything",
+        "type": "github"
       }
     },
     "stylix": {
