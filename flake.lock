@@ -573,11 +573,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796580910,
-        "narHash": "sha256-miYXcAYEb0Sslm8DxtYPgzz1Fm0T0PNjG0dYl9hppak=",
+        "lastModified": 1797097497,
+        "narHash": "sha256-I5ikQb53p7s4nVv0sN3aiB9mjXG4b5ojVXgp/NdoPPA=",
         "ref": "refs/heads/main",
-        "rev": "b75efb3f8931fc06cd9f342c022c799ee3f95351",
-        "revCount": 493,
+        "rev": "6d0088bfde9c2e208d9d174beb33e9b410fc5135",
+        "revCount": 504,
         "type": "git",
         "url": "file:///home/nikos/.config/quickshell"
       },
