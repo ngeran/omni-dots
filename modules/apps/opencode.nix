@@ -149,28 +149,22 @@ in
       "$schema" = "https://opencode.ai/config.json";
 
       # Nix owns the binary — never let it self-update underneath the profile.
-      autoupdate = false;
+      update = "disable";
 
       # Default agent model: the strong cloud tier — GLM-5.4, released
       # 2026-11-23 and verified live on this gateway 2026-11-24 (probe in
-      # the provider.models comment below). GLM-5.3 stays declared below
-      # as the known-good /models fallback while 5.4 is days old. Local
-      # Ollama also remains selectable per-session (see provider.ollama
-      # below) for offline work; its 14B variants are deliberately not the
-      # default — the cloud gateway is dramatically faster and has a 1M
-      # context.
+      # the providers.zai-gateway.models comment below). GLM-5.3 stays
+      # declared below as the known-good /models fallback while 5.4 is days
+      # old. Local Ollama also remains selectable per-session (see
+      # providers.ollama below) for offline work; its 14B variants are
+      # deliberately not the default — the cloud gateway is dramatically
+      # faster and has a 1M context.
       model = "zai-gateway/glm-5.4";
-
-      # Background housekeeping (titles, anchored session summaries) goes to
-      # the fast/cheap sibling. opencode runs a summarizer subagent after
-      # every turn; using the strong model there would burn tokens for no
-      # benefit.
-      small_model = "zai-gateway/glm-5.3-flash";
 
       # Dynamic context pruning (DCP): replaces stale tool output with
       # summaries so long sessions stay cheap. Pinned — the binary version is
       # owned by this flake, so don't let the plugin float on @latest.
-      plugin = [ "@tarquinen/opencode-dcp@3.2.1" ];
+      plugins = [ "@tarquinen/opencode-dcp@3.2.1" ];
 
       # opencode's own coarse compaction. `prune` is deprecated; DCP handles
       # the fine-grained pruning. `auto` keeps the safety net for very long
@@ -184,149 +178,176 @@ in
         max_bytes = 32768;
       };
 
-      # ── Permissions ──────────────────────────────────────────────────────
-      # Broad rules first, narrow rules last: opencode's LAST matching rule
-      # wins, and builtins.toJSON sorts keys alphabetically — "*" sorts first,
-      # so the catch-all must stay the broad rule above the specific ones.
-      permission = {
-        edit = "ask";
-        webfetch = "ask";
-        websearch = "ask";
+      # ── Permissions (native V2 ordered list) ─────────────────────────────
+      # Evaluated in order, LAST matching rule wins. Broad catch-alls go first,
+      # read-only allowlist next, explicit ask/deny guards last so nothing
+      # accidentally widens past them.
+      permissions = [
+        { action = "edit"; resource = "*"; effect = "ask"; }
+        { action = "webfetch"; resource = "*"; effect = "ask"; }
+        { action = "websearch"; resource = "*"; effect = "ask"; }
 
         # MCP tool schemas are only sent when the tools are enabled, so
         # Context7 is off everywhere except the plan/build agents below.
-        "context7_*" = "deny";
+        { action = "context7_*"; resource = "*"; effect = "deny"; }
 
-        bash = {
-          "*" = "ask";
-          "git status*" = "allow";
-          "git diff*" = "allow";
-          "git log*" = "allow";
-          "git show*" = "allow";
-          "ls*" = "allow";
-          "rg *" = "allow";
-          "just check*" = "allow";
-          "just test*" = "allow";
-          "nix flake check*" = "allow";
-          "nixos-rebuild dry-build*" = "allow";
-          "nixos-rebuild switch*" = "deny";
-          "git push*" = "ask";
-          "rm *" = "ask";
-        };
-      };
+        # Shell: ask by default, allow safe read-only / check commands.
+        { action = "shell"; resource = "*"; effect = "ask"; }
+        { action = "shell"; resource = "git status *"; effect = "allow"; }
+        { action = "shell"; resource = "git diff *"; effect = "allow"; }
+        { action = "shell"; resource = "git log *"; effect = "allow"; }
+        { action = "shell"; resource = "git show *"; effect = "allow"; }
+        { action = "shell"; resource = "git -C * status *"; effect = "allow"; }
+        { action = "shell"; resource = "git -C * diff *"; effect = "allow"; }
+        { action = "shell"; resource = "git -C * log *"; effect = "allow"; }
+        { action = "shell"; resource = "git -C * show *"; effect = "allow"; }
+        { action = "shell"; resource = "ls*"; effect = "allow"; }
+        { action = "shell"; resource = "rg *"; effect = "allow"; }
+        { action = "shell"; resource = "just check*"; effect = "allow"; }
+        { action = "shell"; resource = "just test*"; effect = "allow"; }
+        { action = "shell"; resource = "nix flake check*"; effect = "allow"; }
+        { action = "shell"; resource = "nixos-rebuild dry-build*"; effect = "allow"; }
+
+        # Explicit guards last (override any broader pattern above).
+        { action = "shell"; resource = "git push *"; effect = "ask"; }
+        { action = "shell"; resource = "git -C * push *"; effect = "ask"; }
+        { action = "shell"; resource = "git -C * commit *"; effect = "ask"; }
+        { action = "shell"; resource = "git -C * reset *"; effect = "ask"; }
+        { action = "shell"; resource = "git -C * clean *"; effect = "ask"; }
+        { action = "shell"; resource = "git -C * checkout *"; effect = "ask"; }
+        { action = "shell"; resource = "git -C * restore *"; effect = "ask"; }
+        { action = "shell"; resource = "git -C * rebase *"; effect = "ask"; }
+        { action = "shell"; resource = "git -C * merge *"; effect = "ask"; }
+        { action = "shell"; resource = "rm *"; effect = "ask"; }
+        { action = "shell"; resource = "nixos-rebuild switch*"; effect = "deny"; }
+      ];
 
       # ── Agent pipeline: plan -> build -> review ──────────────────────────
       # plan writes ONLY PLAN.md; build executes it; explore/reviewer are
       # read-only subagents in their own contexts, so 40-file searches cost
       # the main context a paragraph instead of the whole tree.
-      agent = {
+      agents = {
         plan = {
           model = "zai-gateway/glm-5.4";
           description = "Read-only planner: explores, then writes PLAN.md only.";
-          prompt = "{file:./prompts/plan.txt}";
+          system = "{file:./prompts/plan.txt}";
           steps = 24;
-          permission = {
-            edit = {
-              "*" = "deny";
-              "PLAN.md" = "allow";
-              "**/PLAN.md" = "allow";
-            };
-            bash = {
-              "*" = "deny";
-              "git status*" = "allow";
-              "git diff*" = "allow";
-              "git log*" = "allow";
-              "git show*" = "allow";
-              "rg *" = "allow";
-              "ls*" = "allow";
-            };
-            webfetch = "allow";
-            "context7_*" = "allow";
-          };
+          permissions = [
+            { action = "edit"; resource = "*"; effect = "deny"; }
+            { action = "edit"; resource = "PLAN.md"; effect = "allow"; }
+            { action = "edit"; resource = "**/PLAN.md"; effect = "allow"; }
+            { action = "shell"; resource = "*"; effect = "deny"; }
+            { action = "shell"; resource = "git status *"; effect = "allow"; }
+            { action = "shell"; resource = "git diff *"; effect = "allow"; }
+            { action = "shell"; resource = "git log *"; effect = "allow"; }
+            { action = "shell"; resource = "git show *"; effect = "allow"; }
+            { action = "shell"; resource = "git -C * status *"; effect = "allow"; }
+            { action = "shell"; resource = "git -C * diff *"; effect = "allow"; }
+            { action = "shell"; resource = "git -C * log *"; effect = "allow"; }
+            { action = "shell"; resource = "git -C * show *"; effect = "allow"; }
+            { action = "shell"; resource = "rg *"; effect = "allow"; }
+            { action = "shell"; resource = "ls*"; effect = "allow"; }
+            { action = "shell"; resource = "git -C * push *"; effect = "deny"; }
+            { action = "shell"; resource = "git -C * commit *"; effect = "deny"; }
+            { action = "shell"; resource = "git -C * reset *"; effect = "deny"; }
+            { action = "shell"; resource = "git -C * clean *"; effect = "deny"; }
+            { action = "shell"; resource = "git -C * checkout *"; effect = "deny"; }
+            { action = "shell"; resource = "git -C * restore *"; effect = "deny"; }
+            { action = "shell"; resource = "git -C * rebase *"; effect = "deny"; }
+            { action = "shell"; resource = "git -C * merge *"; effect = "deny"; }
+            { action = "webfetch"; resource = "*"; effect = "allow"; }
+            { action = "context7_*"; resource = "*"; effect = "allow"; }
+          ];
         };
 
         build = {
           model = "zai-gateway/glm-5.4";
           description = "Builder: executes PLAN.md in small, verified steps.";
-          prompt = "{file:./prompts/build.txt}";
-          permission = {
-            "context7_*" = "allow";
-          };
+          system = "{file:./prompts/build.txt}";
+          permissions = [
+            { action = "context7_*"; resource = "*"; effect = "allow"; }
+          ];
         };
 
         explore = {
           model = "zai-gateway/glm-5.3-flash";
           steps = 16;
         };
+
+        # Native V2 replacement for V1 `small_model`: session title generation
+        # goes to the fast/cheap sibling instead of burning GLM-5.4 tokens.
+        title = {
+          model = "zai-gateway/glm-5.3-flash";
+        };
       };
 
-      provider.ollama = {
-        # OpenAI-compatible provider shim from the AI SDK — the documented
-        # way to wire any /v1 endpoint (Ollama serves one natively).
-        npm = "@ai-sdk/openai-compatible";
-        name = "Ollama (local)";
-        # Note: opencode 1.15+ uses the 'options' block for the base SDK config.
-        options.baseURL = ollamaBase;
-
-        # BOTH local coders, so /models can switch between them:
-        #   32b — deep work (partially CPU-offloaded, slow agent rounds)
-        #   14b — mechanical edits (fits fully in VRAM, ~7x faster rounds)
-        models = {
-          "qwen2.5:14b" = {
-            name = "Qwen2.5 14B (local, base)";
-            tool_call = true;
-            limit.context = 32768;
-            limit.output = 8192;
+      # ── Providers (native V2) ────────────────────────────────────────────
+      providers = {
+        ollama = {
+          # OpenAI-compatible provider — the documented way to wire any /v1
+          # endpoint (Ollama serves one natively).
+          package = "@opencode/ai/providers/openai-compatible";
+          name = "Ollama (local)";
+          settings = {
+            baseURL = ollamaBase;
           };
-          # Anti-loop variant: same weights + temperature 0.6 +
-          # repeat_penalty 1.15 baked in via Modelfile
-          # (ollama-model-variants.service in modules/ollama.nix keeps it
-          # existing; probed: structured tool_calls survive the params).
-          "qwen2.5:14b-agent" = {
-            name = "Qwen2.5 14B (local, anti-loop agent)";
-            tool_call = true;
-            limit.context = 32768;
-            limit.output = 8192;
+
+          # Local coders, selectable per-session via /models:
+          #   14b — mechanical edits (fits fully in VRAM, fast rounds)
+          models = {
+            "qwen2.5:14b" = {
+              name = "Qwen2.5 14B (local, base)";
+              capabilities.tools = true;
+              limit.context = 32768;
+              limit.output = 8192;
+            };
+            # Anti-loop variant: same weights + temperature 0.6 +
+            # repeat_penalty 1.15 baked in via Modelfile
+            # (ollama-model-variants.service in modules/ollama.nix keeps it
+            # existing; probed: structured tool_calls survive the params).
+            "qwen2.5:14b-agent" = {
+              name = "Qwen2.5 14B (local, anti-loop agent)";
+              capabilities.tools = true;
+              limit.context = 32768;
+              limit.output = 8192;
+            };
+          }; # models
+        }; # providers.ollama
+
+        # ── z.ai coding plan via the Anthropic-compatible gateway ──────────
+        # Same endpoint Claude Code uses (essentials.nix → configure-claude),
+        # same key file (~/.config/secrets/zai_key — see initExtra above).
+        #
+        # TWO wire-format traps, both verified by capturing opencode's actual
+        # outbound request (local echo server + curl replays, 2026-11-04):
+        #
+        # 1. baseURL MUST include "/v1". Claude Code appends "/v1/messages"
+        #    to ANTHROPIC_BASE_URL itself, but the Anthropic provider defaults
+        #    to "https://api.anthropic.com/v1" and appends ONLY "/messages".
+        #    Without the /v1 here, opencode hits .../api/anthropic/messages,
+        #    the gateway answers {"code":500,"msg":"404 NOT_FOUND"} with no
+        #    SSE events → empty stream (step-finish reason="unknown", 0
+        #    tokens) → opencode's agent loop steps forever with zero errors
+        #    (observed: 462+ silent steps ≈ "select Z.ai and nothing happens").
+        #
+        # 2. MODEL IDs MUST NOT carry the "[1m]" suffix (was
+        #    glm-5.3-flash[1m] / glm-5.3[1m]). "[1m]" is a Claude Code-side
+        #    convention — CC strips it and sends `anthropic-beta: context-1m`
+        #    on the wire. opencode passes the ID verbatim and the gateway
+        #    1211-rejects it ("Unknown Model"). Plain IDs + the beta header
+        #    below reproduce exactly what Claude Code sends.
+        zai-gateway = {
+          package = "@opencode/ai/providers/anthropic";
+          name = "Z.ai (coding plan gateway)";
+          settings = {
+            baseURL = "https://api.z.ai/api/anthropic/v1";
+
+            # {env:VAR} is substituted from the process environment at startup
+            # (empty string if unset — bash initExtra above exports it). NEVER
+            # inline the literal here: this file lands in the world-readable
+            # nix store, and zai_key must stay the single source.
+            apiKey = "{env:ZAI_API_KEY}";
           };
-        }; # models
-      }; # provider.ollama
-
-      # ── z.ai coding plan via the Anthropic-compatible gateway ────────────
-      # Same endpoint Claude Code uses (essentials.nix → configure-claude),
-      # same key file (~/.config/secrets/zai_key — see initExtra above).
-      #
-      # TWO wire-format traps, both verified by capturing opencode's actual
-      # outbound request (local echo server + curl replays, 2026-11-04):
-      #
-      # 1. baseURL MUST include "/v1". Claude Code appends "/v1/messages"
-      #    to ANTHROPIC_BASE_URL itself, but the @ai-sdk/anthropic package
-      #    opencode bundles (provider-utils 4.x) defaults to
-      #    "https://api.anthropic.com/v1" and appends ONLY "/messages".
-      #    Without the /v1 here, opencode hits .../api/anthropic/messages,
-      #    the gateway answers {"code":500,"msg":"404 NOT_FOUND"} with no
-      #    SSE events → the AI SDK sees an EMPTY stream (step-finish
-      #    reason="unknown", 0 tokens) → opencode's agent loop steps
-      #    forever with zero errors (observed: 462+ silent steps ≈
-      #    "select Z.ai and nothing happens"). opencode 1.15.10 appended
-      #    /v1 itself; 1.18.x's newer SDK silently changed the convention.
-      #
-      # 2. MODEL IDs MUST NOT carry the "[1m]" suffix (was
-      #    glm-5.3-flash[1m] / glm-5.3[1m]). "[1m]" is a Claude Code-side
-      #    convention — CC strips it and sends `anthropic-beta: context-1m`
-      #    on the wire. opencode passes the ID verbatim and the gateway
-      #    1211-rejects it ("Unknown Model"). Plain IDs + the beta header
-      #    below reproduce exactly what Claude Code sends.
-      provider.zai-gateway = {
-        npm = "@ai-sdk/anthropic";
-        name = "Z.ai (coding plan gateway)";
-        options = {
-          baseURL = "https://api.z.ai/api/anthropic/v1";
-
-          # {env:VAR} is substituted from the process environment at startup
-          # (empty string if unset — bash initExtra above exports it). NEVER
-          # inline the literal here: this file lands in the world-readable
-          # nix store, and zai_key must stay the single source.
-          apiKey = "{env:ZAI_API_KEY}";
 
           # Explicit Bearer on top of the SDK's x-api-key: z.ai documents
           # ANTHROPIC_AUTH_TOKEN (Authorization: Bearer) auth for this
@@ -337,87 +358,110 @@ in
             authorization = "Bearer {env:ZAI_API_KEY}";
             anthropic-beta = "context-1m-2025-08-07";
           };
+
+          models = {
+            # Haiku-tier slot in the z.ai routing (fast, cheap) — also
+            # agents.title / explore / reviewer. Stays on 5.3: there is no
+            # glm-5.4-flash yet (gateway /v1/models lists none, and a
+            # 2026-11-24 probe of "glm-5.4-flash" got 1211 Unknown Model).
+            "glm-5.3-flash" = {
+              name = "GLM 5.3 Flash";
+              capabilities.tools = true;
+              limit.context = 1000000;
+              limit.output = 65536;
+            };
+            # Sonnet/Opus-tier slot (deep work). Kept selectable via
+            # /models as the known-good fallback while glm-5.4 (below) is
+            # brand new.
+            "glm-5.3" = {
+              name = "GLM 5.3";
+              capabilities.tools = true;
+              limit.context = 1000000;
+              limit.output = 65536;
+            };
+            # Current flagship (2026-11-23) and the default above. First
+            # "loop transformer" model — 28 layers run twice per token,
+            # buying 2T-3T-class coding quality at 750B scale, and it costs
+            # ~1.5x FEWER coding-plan credits per token than 5.3 (z.ai
+            # multipliers 4.6/1.1/16 vs 6.9/1.7/24 for input/cache/output).
+            # Verified live against THIS gateway 2026-11-24: /v1/models
+            # lists glm-5.4 and a probe completion returned model=glm-5.4.
+            # Published limits: 1M context, 128K output — same context-1m
+            # beta header above as 5.3. Plain ID, no "[1m]" suffix (see the
+            # model-ID note above).
+            "glm-5.4" = {
+              name = "GLM 5.4";
+              capabilities.tools = true;
+              limit.context = 1000000;
+              limit.output = 131072;
+            };
+          }; # models
+        }; # providers.zai-gateway
+
+        # Overlay a non-thinking review variant on the built-in free DeepSeek
+        # model (preserves the catalog's built-in low/high/max variants).
+        opencode = {
+          models = {
+            "deepseek-v4.1-flash-free" = {
+              variants = [
+                {
+                  id = "review";
+                  body = {
+                    thinking = {
+                      type = "disabled";
+                    };
+                    temperature = 0.2;
+                  };
+                }
+              ];
+            };
+          };
+        }; # providers.opencode
+      }; # providers
+
+      # ── MCP servers (native V2: mcp.servers) ─────────────────────────────
+      # (local = opencode spawns the command; first call npx-downloads the
+      # package into ~/.npm — a few seconds once, cached after)
+      #
+      # POSITION MATTERS (fixed 2026-09-15): this block used to sit INSIDE
+      # provider.ollama. opencode's schema defines `mcp` only at the TOP level
+      # of settings, and provider entries accept no extra keys — so the servers
+      # were silently never registered. Keep it a sibling of `providers`, never
+      # a child.
+      #
+      # REMOVED 2026-11-22: an "anti-loop" server (`@opencode/anti-loop-mcp`)
+      # pointed at a package that does not exist on npm (404 on every npx) —
+      # it failed with status=failed in every session since it was added
+      # (see ~/.local/share/opencode/log). Loop protection for the local
+      # 14b-agent stays in modules/ollama.nix (Modelfile decoding params).
+      mcp.servers = {
+        # context7: current library docs (FastAPI, Tailwind, PyEZ…) injected
+        # into prompts — attacks stale-training-data hallucinations.
+        context7 = {
+          type = "local";
+          command = [ "${pkgs.nodejs}/bin/npx" "-y" "@upstash/context7-mcp" ];
+          disabled = false;
         };
 
-        models = {
-          # Haiku-tier slot in the z.ai routing (fast, cheap) — also the
-          # small_model above (summarizer/titles). Stays on 5.3: there is
-          # no glm-5.4-flash yet (gateway /v1/models lists none, and a
-          # 2026-11-24 probe of "glm-5.4-flash" got 1211 Unknown Model).
-          "glm-5.3-flash" = {
-            name = "GLM 5.3 Flash";
-            tool_call = true;
-            limit.context = 1000000;
-            limit.output = 65536;
-          };
-          # Sonnet/Opus-tier slot (deep work). Kept selectable via
-          # /models as the known-good fallback while glm-5.4 (below) is
-          # brand new.
-          "glm-5.3" = {
-            name = "GLM 5.3";
-            tool_call = true;
-            limit.context = 1000000;
-            limit.output = 65536;
-          };
-          # Current flagship (2026-11-23) and the default above. First
-          # "loop transformer" model — 28 layers run twice per token,
-          # buying 2T-3T-class coding quality at 750B scale, and it costs
-          # ~1.5x FEWER coding-plan credits per token than 5.3 (z.ai
-          # multipliers 4.6/1.1/16 vs 6.9/1.7/24 for input/cache/output).
-          # Verified live against THIS gateway 2026-11-24: /v1/models
-          # lists glm-5.4 and a probe completion returned model=glm-5.4.
-          # Published limits: 1M context, 128K output — same context-1m
-          # beta header above as 5.3. Plain ID, no "[1m]" suffix (see the
-          # model-ID note above).
-          "glm-5.4" = {
-            name = "GLM 5.4";
-            tool_call = true;
-            limit.context = 1000000;
-            limit.output = 131072;
-          };
-        }; # models
-      }; # provider.zai-gateway
+        # sequential-thinking: disabled globally — GLM-5.4 and Qwen4 reason
+        # natively, so spawning this npx server every session only added tool
+        # schema tokens and startup latency. Re-enable per project if needed.
+        "sequential-thinking" = {
+          type = "local";
+          command = [ "${pkgs.nodejs}/bin/npx" "-y" "@modelcontextprotocol/server-sequential-thinking" ];
+          disabled = true;
+        };
 
-    # ── MCP servers ─────────────────────────────────────────────────────────
-    # (local = opencode spawns the command; first call npx-downloads the
-    # package into ~/.npm — a few seconds once, cached after)
-    #
-    # POSITION MATTERS (fixed 2026-09-15): this block used to sit INSIDE
-    # provider.ollama. opencode's schema defines `mcp` only at the TOP level
-    # of settings, and provider entries accept no extra keys — so the servers
-    # were silently never registered. Keep it a sibling of `provider`, never
-    # a child.
-    #
-    # REMOVED 2026-11-22: an "anti-loop" server (`@opencode/anti-loop-mcp`)
-    # pointed at a package that does not exist on npm (404 on every npx) —
-    # it failed with status=failed in every session since it was added
-    # (see ~/.local/share/opencode/log). Loop protection for the local
-    # 14b-agent stays in modules/ollama.nix (Modelfile decoding params).
-    mcp = {
-      # context7: current library docs (FastAPI, Tailwind, PyEZ…) injected
-      # into prompts — attacks the stale-training-data hallucinations.
-      context7 = {
-        type = "local";
-        command = [ "${pkgs.nodejs}/bin/npx" "-y" "@upstash/context7-mcp" ];
-        enabled = true;
-      };
-
-      # sequential-thinking: structured plan-then-act scaffold — reported
-      # to help small models commit to an action sequence.
-      "sequential-thinking" = {
-        type = "local";
-        command = [ "${pkgs.nodejs}/bin/npx" "-y" "@modelcontextprotocol/server-sequential-thinking" ];
-        enabled = true;
-      };
-
-      # junos: read-only live lab state from modules/apps/junos-mcp.
-      # Resolves via the HM profile PATH.
-      junos = {
-        type = "local";
-        command = [ "junos-mcp" ];
-        enabled = true;
-      };
-    }; # mcp — TOP-LEVEL on purpose; see the note above
+        # junos: read-only live lab state from modules/apps/junos-mcp.
+        # Disabled globally to avoid spawning Python + sending 6 Junos schemas
+        # in non-network repos. Opt in per network repo via .opencode/opencode.json
+        # with the full server block (OpenCode replaces server entries per document).
+        junos = {
+          type = "local";
+          command = [ "junos-mcp" ];
+          disabled = true;
+        };
+      }; # mcp.servers — TOP-LEVEL on purpose; see the note above
     };
 
     # ── Agent pipeline files ───────────────────────────────────────────────
@@ -435,6 +479,10 @@ in
       ../../configs/opencode/CONFIGURATION.md;
     xdg.configFile."opencode/CONFIGURATION.md".source =
       ../../configs/opencode/CONFIGURATION.md;
+    # Copy-ready local-only project template for private repos (enforces local
+    # strata/ollama providers via policy and pins every agent off cloud).
+    xdg.configFile."opencode/local-only.opencode.json".source =
+      ../../configs/opencode/local-only.opencode.json;
     xdg.configFile."opencode/prompts/plan.txt".source =
       ../../configs/opencode/prompts/plan.txt;
     xdg.configFile."opencode/prompts/build.txt".source =

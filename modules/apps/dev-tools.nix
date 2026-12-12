@@ -35,5 +35,12 @@
     # see templates/<name>/justfile). Also listed in each template's
     # devShell so scaffolded projects carry it off-host.
     just
+
+    # ── Formatters (opt-in) ───────────────────────────────────────────────
+    # Installed globally so repos can opt in via OpenCode `"formatter": true`
+    # or run them manually. OpenCode auto-formatting stays off globally to
+    # avoid whole-file reflows on existing repos.
+    nixfmt
+    shfmt
   ];
 }

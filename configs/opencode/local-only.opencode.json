@@ -1,0 +1,47 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "strata",
+      "effect": "allow"
+    },
+    {
+      "action": "provider.use",
+      "resource": "ollama",
+      "effect": "allow"
+    }
+  ],
+  "model": "strata/qwen4-35b-a3b-ud-q4_k_xl",
+  "agents": {
+    "plan": {
+      "model": "strata/qwen4-35b-a3b-ud-q4_k_xl"
+    },
+    "build": {
+      "model": "strata/qwen4-35b-a3b-ud-q4_k_xl"
+    },
+    "explore": {
+      "model": "strata/qwen4-35b-a3b-ud-q4_k_xl"
+    },
+    "general": {
+      "model": "strata/qwen4-35b-a3b-ud-q4_k_xl"
+    },
+    "reviewer": {
+      "model": "strata/qwen4-35b-a3b-ud-q4_k_xl"
+    },
+    "title": {
+      "model": "strata/qwen4-35b-a3b-ud-q4_k_xl"
+    },
+    "summary": {
+      "model": "strata/qwen4-35b-a3b-ud-q4_k_xl"
+    },
+    "compaction": {
+      "model": "strata/qwen4-35b-a3b-ud-q4_k_xl"
+    }
+  }
+}
