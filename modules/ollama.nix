@@ -56,11 +56,14 @@
     #     model narrating tool calls that never executed.
     #   • qwen2.5:14b — base Qwen, proven structured tool-caller = the
     #     local AGENT model (see the -agent variant unit below).
+    #   • qwen2.5:1.5b — lightweight Qwen2.5-1.5B-Instruct (Q4_K_M, ~986 MB);
+    #     fast local baseline + template source for fine-tuned variants.
     #   • gpt-oss:20b — general/reasoning MoE; migrated 2026-11-07 from a
     #     manual ~/.ollama store (rogue `ollama serve` era) via blob copy.
     loadModels = [
       "qwen2.5-coder:32b"
       "qwen2.5:14b"
+      "qwen2.5:1.5b"
       "gpt-oss:20b"
     ];
     # syncModels stays false — we only DECLARATIVELY pull, never auto-delete
@@ -132,10 +135,11 @@
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
+      PrivateTmp = true;
       Restart = "on-failure";
       RestartSec = "30s";
     };
-    path = [ pkgs.ollama-cuda ];
+    path = [ pkgs.ollama-cuda pkgs.coreutils ];
     # ollama 0.32.x CLI panics ("$HOME is not defined", envconfig.Models)
     # when neither OLLAMA_MODELS nor HOME is set — seen as a 30 s restart
     # loop on 2026-11-07. Setting OLLAMA_MODELS alone short-circuits the
@@ -143,8 +147,16 @@
     # as root and would plant root-owned files into the daemon's state dir.
     environment.OLLAMA_MODELS = "/mnt/INLAND-500GB/ollama/models";
     script = ''
-      printf 'FROM qwen2.5:14b\nPARAMETER temperature 0.6\nPARAMETER repeat_penalty 1.15\n' > /tmp/qwen-agent.Modelfile
-      ollama create qwen2.5:14b-agent -f /tmp/qwen-agent.Modelfile
+      set -euo pipefail
+      # A failed `ollama create` (base model not pulled yet) ends the script
+      # before the rm below — remove the per-iteration Modelfile either way.
+      trap 'rm -f "''${modelfile:-}"' EXIT
+      for base in qwen2.5:14b qwen2.5:1.5b; do
+        modelfile="$(mktemp)"
+        printf 'FROM %s\nPARAMETER temperature 0.6\nPARAMETER repeat_penalty 1.15\n' "$base" > "$modelfile"
+        ollama create "''${base}-agent" -f "$modelfile"
+        rm -f "$modelfile"
+      done
     '';
   };
 

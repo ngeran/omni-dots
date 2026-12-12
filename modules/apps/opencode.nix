@@ -316,6 +316,34 @@ in
               limit.context = 32768;
               limit.output = 8192;
             };
+            # Lightweight Qwen2.5-1.5B-Instruct (Q4_K_M ~986 MB) — fast local
+            # baseline and comparison point for fine-tuned variants.
+            "qwen2.5:1.5b" = {
+              name = "Qwen2.5 1.5B (local, base)";
+              capabilities.tools = true;
+              limit.context = 32768;
+              limit.output = 8192;
+            };
+            "qwen2.5:1.5b-agent" = {
+              name = "Qwen2.5 1.5B (local, anti-loop agent)";
+              capabilities.tools = true;
+              limit.context = 32768;
+              limit.output = 8192;
+            };
+            # Fine-tuned 1.5B: LoRA on network-engineering chats, merged and
+            # imported as a GGUF — NOT pulled from a registry and NOT a
+            # Modelfile variant of this module. It is built and registered by
+            # the workspace at /mnt/INLAND-500GB/tune-models/qwen2.5_1.5b
+            # (`just ollama-import` there), so it only exists once that has
+            # run. tools = true because its chat template is the stock one
+            # (tools section included); the tune itself was too small to
+            # change tool-calling behaviour either way.
+            "qwen2.5-1.5b-ngeran" = {
+              name = "Qwen2.5 1.5B (local, network fine-tune)";
+              capabilities.tools = true;
+              limit.context = 32768;
+              limit.output = 8192;
+            };
           }; # models
         }; # providers.ollama
 

@@ -42,8 +42,15 @@
   # the world-readable store, the KEY ITSELF must never go there: it lives in
   # ~/.config/secrets/context7_key (same convention as zai_key) and is read
   # at shell startup. opencode → npx → context7 all inherit it.
+  #
+  # Hugging Face Hub token (optional — for gated models or Hub pushes): same
+  # out-of-tree secret pattern. Dropping a token into ~/.config/secrets/hf_token
+  # (chmod 600) exports HF_TOKEN in new shells with no rebuild needed.
   programs.bash.initExtra = ''
     [ -f "$HOME/.config/secrets/context7_key" ] && \
       export CONTEXT7_API_KEY="$(cat "$HOME/.config/secrets/context7_key")"
+    if [ -r "$HOME/.config/secrets/hf_token" ]; then
+      export HF_TOKEN="$(tr -d '\n\r ' < "$HOME/.config/secrets/hf_token")"
+    fi
   '';
 }

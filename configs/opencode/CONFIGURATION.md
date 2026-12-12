@@ -72,7 +72,7 @@
   - **Model IDs MUST NOT have a `[1m]` suffix** (`glm-5.4`, `glm-5.3`, `glm-5.3-flash`). `[1m]` is a Claude Code convention; OpenCode passes IDs verbatim and Z.ai rejects `[1m]` with `1211 Unknown Model`.
 - **Provider `ollama` (`package = "@opencode/ai/providers/openai-compatible"`, local on-demand RTX 5080):**
   - `settings.baseURL = "http://127.0.0.1:11434/v1"` — **MUST use `127.0.0.1`, not `localhost`** (IPv6 `::1` refusal).
-  - Models: `qwen2.5:14b`, `qwen2.5:14b-agent` (anti-loop Modelfile in `modules/ollama.nix`). Start service on demand with `sudo systemctl start ollama`.
+  - Models: `qwen2.5:14b`, `qwen2.5:14b-agent`, `qwen2.5:1.5b`, `qwen2.5:1.5b-agent` (base models pulled by `services.ollama.loadModels`; the `-agent` anti-loop variants are Modelfile re-bakes in `modules/ollama.nix`) and `qwen2.5-1.5b-ngeran` (a fine-tune built and registered from the workspace `/mnt/INLAND-500GB/tune-models/qwen2.5_1.5b` with `just ollama-import` — declared here as a model entry only, not in Nix). Start service on demand with `sudo systemctl start ollama`.
 - **Provider `opencode` (built-in catalog overlay in `opencode.json`):**
   - Overlays a `#review` variant onto `opencode/deepseek-v4.1-flash-free` (`body = { thinking = { type = "disabled" }; temperature = 0.2; }`), keeping its catalog `low` / `high` / `max` variants intact. Select via `opencode/deepseek-v4.1-flash-free#review`.
 - **Provider `strata` (unmanaged `~/.config/opencode/opencode.jsonc`, `package = "@opencode/ai/providers/openai-compatible"`):**
