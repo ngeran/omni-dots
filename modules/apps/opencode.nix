@@ -138,6 +138,8 @@ in
     programs.bash.initExtra = ''
       [ -f "$HOME/.config/secrets/zai_key" ] && \
         export ZAI_API_KEY="$(tr -d '\n\r ' < "$HOME/.config/secrets/zai_key")"
+      [ -f "$HOME/.config/secrets/nvidia_key" ] && \
+        export NVIDIA_NIM_API_KEY="$(tr -d '\n\r ' < "$HOME/.config/secrets/nvidia_key")"
     '';
 
     # 3. Config — deployed as a SINGLE FILE so ~/.config/opencode/ stays a
@@ -430,6 +432,40 @@ in
             };
           }; # models
         }; # providers.zai-gateway
+
+        # NVIDIA NIM free developer tier — distinct ID (`nvidia-nemotron`, not
+        # catalog `nvidia`) AND distinct env var (`NVIDIA_NIM_API_KEY`, not
+        # catalog `NVIDIA_API_KEY`) so OpenCode does not auto-enable the 18
+        # built-in catalog `nvidia/*` models alongside the curated Nemotron
+        # coding models. Note: NVIDIA logs free-tier I/O; do not use on private repos.
+        nvidia-nemotron = {
+          package = "@opencode/ai/providers/openai-compatible";
+          name = "NVIDIA NIM (free tier)";
+          settings = {
+            baseURL = "https://integrate.api.nvidia.com/v1";
+            apiKey = "{env:NVIDIA_NIM_API_KEY}";
+          };
+          models = {
+            "nvidia/nemotron-3.5-lightning-30b-a3b" = {
+              name = "Nemotron 3.5 Lightning 30B A3B";
+              capabilities.tools = true;
+              limit.context = 262144;
+              limit.output = 32768; # API cap is 32768 (models.dev lists 262144)
+            };
+            "nvidia/nemotron-3.5-super-vl-120b-a12b" = {
+              name = "Nemotron 3.5 Super VL 120B A12B";
+              capabilities.tools = true;
+              limit.context = 1048576;
+              limit.output = 8192;
+            };
+            "nvidia/nemotron-3-ultra-550b-a55b" = {
+              name = "Nemotron 3 Ultra 550B A55B";
+              capabilities.tools = true;
+              limit.context = 1000000;
+              limit.output = 32768; # API cap is 32768 (models.dev lists 65536)
+            };
+          }; # models
+        }; # providers.nvidia-nemotron
 
         # Overlay a non-thinking review variant on the built-in free DeepSeek
         # model (preserves the catalog's built-in low/high/max variants).
