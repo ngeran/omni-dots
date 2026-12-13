@@ -39,14 +39,31 @@
 
   # ── Strata LLM engine (user-installed, outside Nix) ─────────────────────────
   # Strata is installed by its own installer under ~/.local/share/strata (not
-  # the Nix store), so no package pulls it in. Prepend its bin dir so `strata`
-  # resolves in every new shell. `$HOME` is expanded by HM at shell-init time
-  # (home.sessionPath is a double-quoted context); the install is user-managed
-  # and survives rebuilds. Launching the CUDA engine still needs
-  # LD_LIBRARY_PATH=/run/opengl-driver/lib — that stays a per-launch export,
-  # not a global session variable, because it would shadow driver libs for
-  # every other app.
-  home.sessionPath = [ "$HOME/.local/share/strata/bin" ];
+  # the Nix store), so no package pulls it in and `strata update` stays
+  # user-managed across rebuilds. Its bundled CUDA runtime (`libcudart.so.13`)
+  # loads `libcuda.so.1` by name at runtime, which on NixOS lives only under
+  # `/run/opengl-driver/lib` (not on nix-ld's search path). Wrap the binary
+  # instead of putting ~/.local/share/strata/bin on home.sessionPath:
+  # - home.sessionPath sits ahead of the HM profile and would shadow a wrapper;
+  # - scoping LD_LIBRARY_PATH to this wrapper avoids shadowing driver libs for
+  #   every other app in the session.
+  home.packages = [
+    (pkgs.writeShellApplication {
+      name = "strata";
+      text = ''
+        bin="${config.home.homeDirectory}/.local/share/strata/bin/strata"
+        if [ ! -x "$bin" ]; then
+          echo "strata: not installed at $bin" >&2
+          exit 127
+        fi
+        case ":''${LD_LIBRARY_PATH:-}:" in
+          *:/run/opengl-driver/lib:*) ;;
+          *) export LD_LIBRARY_PATH="/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+        esac
+        exec "$bin" "$@"
+      '';
+    })
+  ];
 
   # Enable the standalone `home-manager` CLI so you can run `home-manager switch`
   # directly. The flake still owns activation via nixos-rebuild (omni-apply).

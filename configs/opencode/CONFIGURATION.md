@@ -79,7 +79,7 @@
 - **Provider `opencode` (built-in catalog overlay in `opencode.json`):**
   - Overlays a `#review` variant onto `opencode/deepseek-v4.1-flash-free` (`body = { thinking = { type = "disabled" }; temperature = 0.2; }`), keeping its catalog `low` / `high` / `max` variants intact. Select via `opencode/deepseek-v4.1-flash-free#review`.
 - **Provider `strata` (unmanaged `~/.config/opencode/opencode.jsonc`, `package = "@opencode/ai/providers/openai-compatible"`):**
-  - `http://127.0.0.1:8080/v1`, model `qwen4-35b-a3b-ud-q4_k_xl` (`capabilities.input = ["text", "image"]`, `capabilities.reasoning.supported = true`, 128K context / 16K output). Binary installed outside Nix under `~/.local/share/strata/bin` (on `home.sessionPath` in `home/default.nix`).
+  - `http://127.0.0.1:8080/v1`, model `qwen4-35b-a3b-ud-q4_k_xl` (`capabilities.input = ["text", "image"]`, `capabilities.reasoning.supported = true`, 128K context / 16K output). Binary installed outside Nix under `~/.local/share/strata/bin`, exposed via a `strata` wrapper in `home/default.nix` (`home.packages`) that prepends `/run/opengl-driver/lib` to `LD_LIBRARY_PATH` so bundled `libcudart` finds `libcuda.so.1`.
   - Explicit variants: `#fast` (`body.chat_template_kwargs.enable_thinking = false`) and `#deep` (`enable_thinking = true`) — matches llama.cpp / vLLM Qwen thinking controls; verify against live Strata when running.
 
 ---
