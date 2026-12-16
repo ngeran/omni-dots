@@ -55,6 +55,19 @@ hl.window_rule({
   float = true,
 })
 
+-- Thunar opens its rename dialog as a separate GTK window with the same
+-- window class as the main file manager. Float and center it so it appears
+-- above Thunar instead of tiling next to it.
+hl.window_rule({
+  name  = "thunar-rename-dialog",
+  match = {
+    class = "^Thunar$",
+    title = '^(Rename ".*"|Rename Multiple Files|Bulk Rename - Rename Multiple Files)$',
+  },
+  float  = true,
+  center = true,
+})
+
 -- ── 4. Floating Overlays (Shared Logic) ───────────────────────────────────────
 local overlay_base = {
   float       = true,
