@@ -1,5 +1,17 @@
 { config, pkgs, ... }:
 
+let
+  # thunar-archive-plugin only looks for *.tap files in its own compiled-in
+  # libexec/thunar-archive-plugin directory, while xarchiver installs its tap
+  # into xarchiver's own prefix. Copy xarchiver.tap into the plugin's libexec
+  # directory so right-click "Extract Here" / "Create Archive" find xarchiver.
+  thunarArchivePlugin = pkgs.thunar-archive-plugin.overrideAttrs (old: {
+    postInstall = (old.postInstall or "") + ''
+      install -Dm755 ${pkgs.xarchiver}/libexec/thunar-archive-plugin/xarchiver.tap \
+        "$out/libexec/thunar-archive-plugin/xarchiver.tap"
+    '';
+  });
+in
 {
   # ============================================================================
   # THUNAR FILE MANAGER CONFIGURATION
@@ -7,9 +19,9 @@
 
   programs.thunar = {
     enable = true;
-    plugins = with pkgs; [
-      thunar-archive-plugin  # Adds "Create Archive" and "Extract Here" to right-click menu
-      thunar-volman          # Auto-management of removable drives (USB sticks, CDs)
+    plugins = [
+      thunarArchivePlugin    # Adds "Create Archive" and "Extract Here" to right-click menu
+      pkgs.thunar-volman     # Auto-management of removable drives (USB sticks, CDs)
     ];
   };
 
@@ -49,6 +61,24 @@
     libgsf                  # Generates thumbnails for ODF/Office documents
     webp-pixbuf-loader      # Allows Thunar to show thumbnails for .webp images
   ];
+
+  # Default archive files to xarchiver so double-clicking them opens it instead
+  # of failing with "no suitable archive manager found".
+  xdg.mime.defaultApplications = {
+    "application/zip" = "xarchiver.desktop";
+    "application/x-tar" = "xarchiver.desktop";
+    "application/x-compressed-tar" = "xarchiver.desktop";
+    "application/x-bzip2-compressed-tar" = "xarchiver.desktop";
+    "application/x-xz-compressed-tar" = "xarchiver.desktop";
+    "application/x-zstd-compressed-tar" = "xarchiver.desktop";
+    "application/gzip" = "xarchiver.desktop";
+    "application/x-7z-compressed" = "xarchiver.desktop";
+    "application/x-rar" = "xarchiver.desktop";
+    "application/vnd.rar" = "xarchiver.desktop";
+    "application/x-xz" = "xarchiver.desktop";
+    "application/x-bzip2" = "xarchiver.desktop";
+    "application/zstd" = "xarchiver.desktop";
+  };
 
   # ============================================================================
   # NIXOS SYSTEM POLISH

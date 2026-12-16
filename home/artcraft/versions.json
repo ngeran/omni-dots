@@ -2,23 +2,23 @@
   "photocraft": {
     "displayName": "PhotoCraft",
     "repo": "storytold/photocraft",
-    "version": "0.24.6",
-    "url": "https://github.com/storytold/photocraft/releases/download/v0.24.6/photocraft-0.24.6-linux-x86_64.AppImage",
-    "hash": "sha256-mXFV5sDu7IS5ABH10uQJQU1zC55i3BeyA/+xjty4mfo="
+    "version": "0.24.6-nightly.20261216.49723038103.1.ge7f21abb2042",
+    "url": "https://github.com/storytold/photocraft/releases/download/v0.24.6-nightly.20261216.49723038103.1.ge7f21abb2042/photocraft-0.24.6-nightly.20261216.49723038103.1.ge7f21abb2042-linux-x86_64.AppImage",
+    "hash": "sha256-wEPRrlnL8QPDK1Sr40++QQSJdFHlfkarwjHv5yNHbFk="
   },
   "vectorcraft": {
     "displayName": "VectorCraft",
     "repo": "storytold/vectorcraft",
-    "version": "0.25.3-nightly.20261210.48490319672.1.gf6f77a6eaf75",
-    "url": "https://github.com/storytold/vectorcraft/releases/download/v0.25.3-nightly.20261210.48490319672.1.gf6f77a6eaf75/vectorcraft-0.25.3-nightly.20261210.48490319672.1.gf6f77a6eaf75-linux-x86_64.AppImage",
-    "hash": "sha256-bW/UAhKvKXnpDq7l7NP4QeMcOAYk0uHStxoCYSZTiWE="
+    "version": "0.26.0",
+    "url": "https://github.com/storytold/vectorcraft/releases/download/v0.26.0/vectorcraft-0.26.0-linux-x86_64.AppImage",
+    "hash": "sha256-kar6p41Xpb9p0kmYHmuyqzwOR5b+J4lFaUqyzfZJxVg="
   },
   "pdfcraft": {
     "displayName": "PdfCraft",
     "repo": "storytold/pdfcraft",
-    "version": "0.23.2-nightly.20261212.48950674892.1.g4ba163843b92",
-    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261212.48950674892.1.g4ba163843b92/pdfcraft-0.23.2-nightly.20261212.48950674892.1.g4ba163843b92-linux-x86_64.AppImage",
-    "hash": "sha256-3RSFq/4lVnwWwyr0Ci1TUiDG7YXL+1g1mZDkZ7XYn6c="
+    "version": "0.23.2-nightly.20261214.49241633321.1.gcf6d7a863c60",
+    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261214.49241633321.1.gcf6d7a863c60/pdfcraft-0.23.2-nightly.20261214.49241633321.1.gcf6d7a863c60-linux-x86_64.AppImage",
+    "hash": "sha256-Xx5rXOBJUJWdZSUrkxPZwph3SE/lWiJdMZZvnCRV/qc="
   },
   "mddog": {
     "displayName": "mddog",

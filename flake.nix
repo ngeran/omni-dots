@@ -83,7 +83,7 @@
     # "flake" + input + updatable). By hand it is the same: bump the tag,
     # `nix flake update mddog`, rebuild.
     mddog = {
-      url = "github:qu8n/mddog/v1.15.0";
+      url = "github:qu8n/mddog/v1.15.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -93,7 +93,7 @@
     # github:<owner>/<repo>/ prefix in comments here — artcraft-upgrade.sh
     # requires an exact single match in flake.nix to rewrite the tag safely.
     rust-anything = {
-      url = "github:erkamyaman/rust-anything/v5.3.1";
+      url = "github:erkamyaman/rust-anything/v6.1.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
