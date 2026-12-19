@@ -23,7 +23,6 @@
     ../modules/apps/claude.nix
     ../modules/apps/opencode.nix    # ★ opencode CLI — model ladder + free MCP servers
     ../modules/apps/junos-mcp       # ★ read-only Junos MCP server (FastMCP + PyEZ)
-    ../modules/apps/mddog.nix       # ★ mddog — Markdown rendered as the real page in Ghostty (upstream flake, tag-pinned)
     ../modules/apps/rust-anything.nix # ★ rust-anything — verified Python/Go -> Rust port harness (upstream flake, tag-pinned)
     ../modules/apps/diagrams.nix      # ★ d2 + librsvg + Nix-wrapped fireworks-tech-graph CLI
   ];

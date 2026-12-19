@@ -69,27 +69,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # -- MDDOG (Markdown viewer that renders the real page in the terminal) --
-    # qu8n/mddog: Rust viewer that draws Markdown through the kitty graphics
-    # protocol — real fonts, heading sizes, images, math and Mermaid — in Ghostty.
-    # NOT in nixpkgs. Consumed via its UPSTREAM flake (buildRustPackage +
-    # committed Cargo.lock), pinned to a release tag like netwatch: the project
-    # is weeks old and already shipped a breaking release, so its version moves
-    # only when this tag does (`omni-update` leaves it alone). Its Linux build
-    # needs three test overrides — see modules/apps/mddog.nix. The SOFTWARE bar
-    # popup (plugin nikos.artcraft) reports a newer release; its UPDATE button
-    # runs artcraft-upgrade, which rewrites THIS tag, re-locks, stages
-    # flake.nix/flake.lock and rebuilds (home/artcraft/versions.json, kind
-    # "flake" + input + updatable). By hand it is the same: bump the tag,
-    # `nix flake update mddog`, rebuild.
-    mddog = {
-      url = "github:qu8n/mddog/v1.16.0";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # -- RUST-ANYTHING (behavioral verification harness for Python/Go -> Rust ports) --
     # Consumed via its upstream flake (buildRustPackage + committed Cargo.lock),
-    # pinned to a release tag like mddog/netwatch. Note: do NOT repeat the
+    # pinned to a release tag like netwatch. Note: do NOT repeat the
     # github:<owner>/<repo>/ prefix in comments here — artcraft-upgrade.sh
     # requires an exact single match in flake.nix to rewrite the tag safely.
     rust-anything = {
@@ -98,15 +80,15 @@
     };
 
     # -- OPENCODE (AI coding agent CLI) --
-    # sst/opencode: consumed as a SOURCE pin (same pattern as netwatch/mddog),
+    # sst/opencode: consumed as a SOURCE pin (same pattern as netwatch),
     # tag v2.4.5, nixpkgs follows ours. We do NOT use its `packages` output:
     # its pinned node_modules hash does not reproduce (checked 2026-12-06 with
     # the SAME bun 1.4.4 on their pinned nixpkgs and ours — specified
     # sha256-LhAICCt8…, got sha256-mdDpx06d…), and upstream's main has since
     # dropped the flake, so there is no newer hash to take. Instead
     # modules/apps/opencode.nix calls the tag's own nix/node_modules.nix and
-    # nix/opencode.nix against OUR nixpkgs with the observed hash — the
-    # mddog-style test override. Why the pin exists: that day the 26.11
+    # nix/opencode.nix against OUR nixpkgs with the observed hash — an
+    # override on the upstream build. Why the pin exists: that day the 26.11
     # channel AND nixos-unstable both still shipped 2.3.0 while upstream was
     # on 2.4.5. `omni-update` re-resolves this tag; a version bump is a
     # one-line tag change here. When the channel catches up, drop the pin

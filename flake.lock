@@ -220,28 +220,6 @@
         "type": "github"
       }
     },
-    "mddog": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "nixpkgs-26_05-darwin": "nixpkgs-26_05-darwin"
-      },
-      "locked": {
-        "lastModified": 1797478008,
-        "narHash": "sha256-ta8z68lBxdQE2MayIaXqd63RiAmYGuUSlyCa6K9u6W0=",
-        "owner": "qu8n",
-        "repo": "mddog",
-        "rev": "9babe38f3c24e5d9c6450a5b227318f4a4b29fe7",
-        "type": "github"
-      },
-      "original": {
-        "owner": "qu8n",
-        "ref": "v1.16.0",
-        "repo": "mddog",
-        "type": "github"
-      }
-    },
     "netwatch": {
       "inputs": {
         "flake-utils": "flake-utils",
@@ -297,22 +275,6 @@
         "id": "nixpkgs",
         "ref": "nixos-26.11",
         "type": "indirect"
-      }
-    },
-    "nixpkgs-26_05-darwin": {
-      "locked": {
-        "lastModified": 1795147381,
-        "narHash": "sha256-8Zhru7g6o6N01kCIHIPXwt8gSp982cPzph/rXPVfzXc=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "ca9c2429e2d01d6e75541ba92ef4e62faad696e2",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "ref": "nixpkgs-26.05-darwin",
-        "repo": "nixpkgs",
-        "type": "github"
       }
     },
     "nixvim": {
@@ -388,7 +350,6 @@
       "inputs": {
         "claude-code": "claude-code",
         "home-manager": "home-manager",
-        "mddog": "mddog",
         "netwatch": "netwatch",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",

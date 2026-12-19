@@ -2,7 +2,7 @@
 # for porting existing Python, Go, or JS/TS codebases to Rust.
 #
 # Consumed from its upstream flake (pinned to a release tag in flake.nix, using
-# its own buildRustPackage + committed Cargo.lock), matching modules/apps/mddog.nix.
+# its own buildRustPackage + committed Cargo.lock).
 # OpenCode's matching skill bundle is wired directly from `${inputs.rust-anything}`
 # in modules/apps/opencode.nix so CLI flags and skill docs stay version-locked.
 #

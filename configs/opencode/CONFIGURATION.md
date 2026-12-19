@@ -151,7 +151,7 @@
 | Component | How to Update |
 |---|---|
 | **OpenCode binary (`v2.4.5`)** | Bump tag in `flake.nix` (`inputs.opencode`), run `nix flake update opencode`, update `rev` and `hash` in `modules/apps/opencode.nix`, run the 5-step gate, then `omni-apply`. |
-| **Tag-pinned flake CLIs (`mddog`, `rust-anything`)** | Checked every 30 min by `artcraft-check.timer` → Quickshell **SOFTWARE** popup (1-click **UPDATE**) or `artcraft-upgrade`. Never duplicate `github:<owner>/<repo>/` in `flake.nix` comments (`artcraft-upgrade.sh` requires exactly 1 match). |
+| **Tag-pinned flake CLI (`rust-anything`)** | Checked every 30 min by `artcraft-check.timer` → Quickshell **SOFTWARE** popup (1-click **UPDATE**) or `artcraft-upgrade`. Never duplicate `github:<owner>/<repo>/` in `flake.nix` comments (`artcraft-upgrade.sh` requires exactly 1 match). |
 | **Rolling-main AI plugins (`~/github/ai-plugins/*`)** | Run `ai-plugins-update` (fast-forward pulls clean repos, skips dirty trees, prints commit summary; no rebuild needed). |
 | **Nixpkgs tools (`d2`, `librsvg`, `cairosvg`, `pillow`, `nodejs`, `nixfmt`, `shfmt`)** | `omni-update` (or targeted `nix flake update nixpkgs` + gate + `omni-apply`). |
 | **Add a repo-owned skill** | Create `configs/opencode/skills/<name>/SKILL.md` (YAML frontmatter `name` + one-line `description`), add `xdg.configFile."opencode/skills/<name>/SKILL.md".source` in `modules/apps/opencode.nix`, stage, run gate, `omni-apply`. |

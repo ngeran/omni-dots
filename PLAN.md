@@ -27,7 +27,6 @@ User-side (eyes):
 | P3, A4 | A new local terminal shows no hostname label; an ssh login shows `🌐 nixos-btw` | "hostname label" plans |
 | F7 | SOFTWARE popup: package-up pill glyph, `APPLICATIONS (3)` | first mddog plan (follow-up) |
 | L5 | Web apps show up in the launcher by themselves | Chromium web apps |
-| A6 | The real `status.json` has the mddog row; the bar journal is clean | first mddog plan |
 
 - 2026-12-05: the timer half of L5 is confirmed — `systemctl --user list-timers` lists
   `chromium-webapp-unhide.timer` (last run 16:10:45 EST).
@@ -773,4 +772,166 @@ gate runs once after them.
   separately. — Done by the user 2026-12-08 as `b3cea81`, in one commit.
 - [ ] Commit the closing ledger lines (step 12, Status) after `omni-apply`;
   the review fixes were committed as `c692a9f` on 2026-12-08.
+- [ ] Move this section to `docs/plan-archive.md` when done.
+
+---
+
+# PLAN — remove mddog (`nixos-btw`)
+
+Status: **built and gated, awaiting `omni-apply` + the commit** (2026-12-19).
+Date: 2026-12-19
+Session scope: remove the mddog flake input, module and package together with
+its `versions.json` row (which is what put it in the bar's SOFTWARE popup),
+and drop every live reference to it. The plan was proposed with `plan-first`
+in the build session and approved by the user on 2026-12-19. Revert point:
+`fc9396e`, clean tree on `main`.
+
+## Goal
+Remove mddog from the system, the flake and the SOFTWARE popup, and drop every
+live reference to it.
+
+## Background (2026-12-19)
+- HEAD `fc9396e` is titled "mddog removed", but its diff only bumps
+  rust-anything v6.1.0 → v6.3.0. mddog was still declared (`flake.nix`,
+  `flake.lock`, `modules/apps/mddog.nix`, `home/default.nix`, the
+  `versions.json` row) and installed (`mddog-1.16.0` in `/run/current-system`,
+  binary `mdd`).
+- The bar needs no change: the SOFTWARE popup has no mddog code. Its rows come
+  from `~/.local/state/artcraft/status.json`, which `artcraft-check` rewrites
+  from scratch every 30 min from the live `home/artcraft/versions.json`
+  (`versionsPath`). The mddog row there is what lists it under FLAKE-PINNED.
+- The velocity repo has no `mddog` / `mdd` reference and holds uncommitted
+  user work, so it is not touched.
+
+## Inputs / outputs and an example
+- Now: tree clean at `fc9396e`, `mdd` 1.16.0 installed, and the popup lists
+  mddog under FLAKE-PINNED (2) as outdated (1.18.0 is out).
+- After: no mddog input, module, package or popup row.
+- Example: after `omni-apply`, `command -v mdd` prints nothing and the popup
+  shows FLAKE-PINNED (1) with rust-anything only.
+
+## Acceptance criteria
+- [x] M1 `flake.lock` loses exactly three things: the `mddog` node, the
+  `nixpkgs-26_05-darwin` node (only mddog used it) and the root's `"mddog"`
+  entry.
+  — 2026-12-19: `nix flake lock` named exactly those three removals; the
+  lock diff is 39 deletions and no insertion.
+- [x] M2 `nix flake check` ends with `all checks passed!` and the toplevel
+  build exits 0.
+  — 2026-12-19: after steps 2 and 3 alike — `all checks passed!`, build
+  exit 0.
+- [x] M3 The closure diff against `/run/current-system` lists `mddog-1.16.0`
+  as removed and nothing unrelated as added.
+  — 2026-12-19: removed includes `mddog-1.16.0` (plus `fonts.conf` and
+  `stix-two-2.13`, reachable only through it); every added path is a
+  rebuilt Home-Manager/system path or a file of this plan (steps 2 and 3).
+- [x] M4 `grep -rIil mddog ~/.omni-nix --exclude-dir=.git` lists only
+  `PLAN.md` and `docs/plan-archive.md`, and `grep -rIiw mdd` over the same
+  adds nothing.
+  — 2026-12-19: exactly those two files; the `mdd` hits outside the
+  archive are all in this section.
+- [x] M5 The `reviewer` subagent finds no problem in the staged diff.
+  — 2026-12-19: "No issues found." on the first pass plus one nit (the
+  CLAUDE.md import list), applied; the re-check found no regressions.
+
+## Files to touch
+| File | Change |
+|---|---|
+| `modules/apps/mddog.nix` | Delete. |
+| `home/default.nix` | Drop the import on line 26. |
+| `flake.nix` | Drop the MDDOG block (lines 72–88) and reword the three comments that cite mddog as the example (lines 92, 101, 109). |
+| `flake.lock` | Regenerated, as in M1. |
+| `home/artcraft/versions.json` | Drop the `mddog` row. |
+| `home/artcraft/default.nix` | Two comments name rust-anything as the `"kind": "flake"` example instead. |
+| `home/artcraft/scripts/artcraft-check.sh` | Line 14 likewise; the `mdd --version` comment on line 70 becomes generic. |
+| `home/artcraft/scripts/artcraft-upgrade.sh` | Line 13 likewise. |
+| `modules/apps/essentials.nix` | The `glow` comment loses its mddog pointer. |
+| `modules/apps/rust-anything.nix` | The header loses "matching modules/apps/mddog.nix". |
+| `CLAUDE.md` | Lines 67 and 110 reworded; the `mddog.nix` table row (line 83) deleted. |
+| `configs/opencode/CONFIGURATION.md` | Line 154 lists `rust-anything` only. |
+| `configs/opencode/skills/diagrams/SKILL.md` | Line 11 drops "Ghostty viewing via `mddog`". |
+| `PLAN.md` | This section; ledger row A6 ("The real `status.json` has the mddog row") dropped, since it can no longer be checked. |
+
+## Steps
+#### 1. Ledger
+- [x] 1 Append this plan to `PLAN.md` and remove ledger row A6.
+  - verify: stage, then the flake check ends with `all checks passed!`.
+  — 2026-12-19: `PLAN.md` staged (`M `, second column empty); `nix flake
+  check …` → `all checks passed!`.
+#### 2. Remove the package and the popup row
+- [x] 2 Delete the module, the import, the flake input and the
+  `versions.json` row; fix the three `flake.nix` comments; run plain
+  `nix flake lock` (without the velocity override).
+  - verify: the full check from `CLAUDE.md` (stage, flake check, toplevel
+    build to `/tmp/opencode/mddog-remove/result`, closure diff), plus the
+    lock diff (M1).
+  — 2026-12-19: `git rm` + staged (`D ` / `M `, second column empty).
+  `nix flake lock` (plain) named exactly three removals: `mddog`,
+  `mddog/nixpkgs`, `mddog/nixpkgs-26_05-darwin`; the lock diff is 39
+  deletions and no insertion (M1). `nix flake check …` → `all checks
+  passed!`; build exit 0 (six Home-Manager/system derivations). Closure:
+  10 added, all Home-Manager/system paths; 13 removed — their old hashes
+  plus `mddog-1.16.0` and two paths reachable only through it (`nix
+  why-depends` on the old system: home-manager-path → mddog-1.16.0 →
+  `fonts.conf` → `stix-two-2.13`).
+#### 3. Clean the remaining references
+- [x] 3 The other eight files in the table.
+  - verify: the same full check; the closure diff shows only the rebuilt
+    `artcraft-check`/`artcraft-upgrade` scripts and Home-Manager paths.
+  — 2026-12-19: all nine files staged (`M `, second column empty).
+  `nix flake check …` → `all checks passed!`; build exit 0 (15 derivations:
+  the two scripts, `artcraft-check.service`, Home-Manager and system
+  paths). Closure vs the running system: 15 added — `artcraft-check`,
+  `artcraft-upgrade`, `artcraft-check.service`, `hm_CONFIGURATION.md`,
+  `hm_SKILL.md` and the 10 Home-Manager/system paths; 18 removed — their
+  old hashes plus `mddog-1.16.0`, `fonts.conf`, `stix-two-2.13`. No mddog
+  path in the new closure. End to end, in a scratch `XDG_STATE_HOME`: the
+  built `artcraft-check` reading the live `versions.json` writes
+  `apps` = photocraft, vectorcraft, pdfcraft, rust-anything, `outdated`
+  = [], `errors` = 0 — no mddog row. The live `status.json` was not
+  touched; the timer picks the change up on its next run.
+#### 4. Review
+- [x] 4 Both reference greps (M4), then the `reviewer` subagent on
+  `git diff --cached` (M5).
+  — 2026-12-19: greps as under M4. Reviewer on `git diff --cached`
+  (14 files): "No issues found." + one nit, applied and staged (the
+  CLAUDE.md wiring-hub list now also names `rust-anything.nix` and
+  `diagrams.nix`, as `home/default.nix` imports them). The re-check
+  confirmed the fix: no regressions. A final `nix flake check` on this
+  exact tree ended with `all checks passed!`.
+
+## Tests / verification
+Evaluation only, no sudo: steps 1–4 of the check in `CLAUDE.md` after each
+Nix step, with the velocity override on every nix command. `omni-apply` and
+the commits are the user's.
+
+## Out of scope
+- `~/.config/quickshell` (velocity): it has no mddog or `mdd` reference, and
+  it holds the user's uncommitted work.
+- Historical plan text in `PLAN.md` and `docs/plan-archive.md` stays
+  verbatim, including the "first mddog plan" pointer in ledger row F7.
+- The pushed commit message `fc9396e "mddog removed"` stays as it is.
+- `glow` stays installed.
+
+## Risks / open questions
+- `nix flake lock` could move another input if the lock is out of step with
+  `flake.nix`. The lock diff catches that; then restore `flake.lock` and
+  stop. The fallback is to delete the three JSON pieces by hand.
+- Once step 2 edits `versions.json`, the next timer run drops the row from
+  the popup, possibly before `omni-apply`. `mdd` stays installed until the
+  switch. `systemctl --user start artcraft-check` runs the check immediately.
+- 2026-12-19, after the review: `~/.local/state/artcraft/progress.json` still
+  held that morning's failed mddog-upgrade record, and `errorText()` keeps
+  showing such an error while the app it names has no row, so the pill would
+  have stayed "failed". Overwritten by hand with the tool's idle record (not
+  running, no error, no apps); the old file is kept in
+  `/tmp/opencode/mddog-remove/progress.json.old`.
+- The velocity working tree is dirty, so the check also evaluates the user's
+  in-progress bar changes. A failure there is not from this plan.
+
+## After the plan (user)
+- [ ] `omni-apply`.
+- [ ] `command -v mdd` prints nothing; the SOFTWARE popup shows no mddog row
+  (FLAKE-PINNED (1), rust-anything only).
+- [ ] Commit this plan's files.
 - [ ] Move this section to `docs/plan-archive.md` when done.

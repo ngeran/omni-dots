@@ -11,7 +11,7 @@
 # Two kinds of rows, both in versions.json:
 #   appimage (default)  built by the Nix module. The ACTIVATED version comes from
 #                       installed.json; UPDATE downloads the new AppImage.
-#   flake               pinned as a flake input instead, not built here (mddog).
+#   flake               pinned as a flake input instead, not built here (rust-anything).
 #                       Needs displayName / repo / kind / bin, plus `input`
 #                       (the flake input name) and `updatable` when
 #                       artcraft-upgrade may bump it: the installed version is
@@ -67,9 +67,10 @@ while read -r app; do
   ver_error=""
   if [ "$kind" = "flake" ]; then
     # The activated binary is the truth here, as installed.json is for the
-    # AppImage apps. `mdd --version` prints "mdd <version>": the version is the
-    # last word. Not installed -> not watched (no row, no error). A missing or
-    # silent binary is a configuration error, reported as an error row below.
+    # AppImage apps. `<bin> --version` prints the binary's name followed by its
+    # version: the version is the last word. Not installed -> not watched (no
+    # row, no error). A missing or silent binary is a configuration error,
+    # reported as an error row below.
     bin=$(jq -r --arg a "$app" '.[$a].bin // ""' "$versions_file")
     ver=""
     if [ -z "$bin" ]; then

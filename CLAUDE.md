@@ -64,7 +64,7 @@ Where things are, so nobody has to rediscover it. Paths are real (checked 2026-1
 | `hosts/desktop/hardware-configuration.nix` | generated — hands off |
 | `home/default.nix` | wiring hub for everything user-level; the `omni-*` aliases |
 | `home/apps.nix` | cursor, GTK/Qt theme, dark mode |
-| `home/artcraft/` | ArtCraft apps pinned in `versions.json`; `artcraft-check` / `artcraft-upgrade` (also bumps the `mddog` & `rust-anything` flake tags) |
+| `home/artcraft/` | ArtCraft apps pinned in `versions.json`; `artcraft-check` / `artcraft-upgrade` (also bumps the `rust-anything` flake tag) |
 | `home/chromium.nix` | Chromium + its flags |
 | `home/devshell.nix` | direnv + nix-direnv (project shells) |
 | `home/dotfiles.nix` | deploys `configs/` into `~/.config` |
@@ -80,7 +80,6 @@ Where things are, so nobody has to rediscover it. Paths are real (checked 2026-1
 | `modules/apps/claude.nix` | Claude Code + the skills in `configs/claude-skills/` |
 | `modules/apps/opencode.nix` | OpenCode: providers, MCP servers, `ai-plugins-update`, config/skills/`CONFIGURATION.md` deployed from `configs/opencode/` |
 | `modules/apps/junos-mcp/` | read-only Junos MCP server (`default.nix` + `server.py`) |
-| `modules/apps/mddog.nix` | mddog, from its tag-pinned upstream flake (tag bumped by `artcraft-upgrade`) |
 | `modules/apps/rust-anything.nix` | rust-anything, from its tag-pinned upstream flake (tag bumped by `artcraft-upgrade`) |
 | `modules/apps/diagrams.nix` | `d2`, `librsvg`, and Nix-wrapped `fireworks-tech-graph` CLI (`cairosvg` + `pillow`) |
 | `modules/audio.nix` · `bluetooth.nix` · `fonts.nix` · `ssh.nix` | what the names say |
@@ -107,7 +106,7 @@ Where things are, so nobody has to rediscover it. Paths are real (checked 2026-1
 
 1. **`core/default.nix`** — base system imported at the flake top level: bootloader, timezone, networking, nix settings (flakes + auto-optimise + weekly GC), the `nikos` user, `system.stateVersion`.
 2. **`hosts/desktop/`** — this machine's hardware + compositor layer. `hosts/desktop/default.nix` is the wiring hub: it imports `hardware-configuration.nix` (generated, mostly hands-off) plus the **system-level** modules, and sets up Hyprland, XDG portals, nix-ld, and mount points. **Add a new system service/module by importing it here.**
-3. **`home/`** — Home Manager config for user `nikos`. `home/default.nix` is the wiring hub: it imports the home-level siblings (`apps.nix`, `quickshell.nix`, `artcraft/`, `velocity.nix`, `hypridle.nix`, `chromium.nix`, `stylix.nix`, `git.nix`, `dotfiles.nix`, `devshell.nix`) and the home modules under `modules/apps/` (`essentials.nix`, `programming.nix`, `nixvim/default.nix`, `video-editing.nix`, `claude.nix`, `opencode.nix`, `junos-mcp`, `mddog.nix` — the Markdown viewer from the upstream flake, carrying the two test overrides its Linux build needs). **Add a new user-space module by importing it here.**
+3. **`home/`** — Home Manager config for user `nikos`. `home/default.nix` is the wiring hub: it imports the home-level siblings (`apps.nix`, `quickshell.nix`, `artcraft/`, `velocity.nix`, `hypridle.nix`, `chromium.nix`, `stylix.nix`, `git.nix`, `dotfiles.nix`, `devshell.nix`) and the home modules under `modules/apps/` (`essentials.nix`, `programming.nix`, `nixvim/default.nix`, `video-editing.nix`, `claude.nix`, `opencode.nix`, `junos-mcp`, `rust-anything.nix`, `diagrams.nix`). **Add a new user-space module by importing it here.**
 
 **`modules/`** — shared pool, split by which layer consumes them:
 - System modules (imported in `hosts/desktop/default.nix`): `audio.nix` (PipeWire+WirePlumber), `bluetooth.nix`, `nvidiagpu-compute.nix` (NVIDIA driver/CUDA only), `ollama.nix` (on-demand local LLM — CUDA, models on `/mnt/INLAND-500GB`), `ghost-drive.nix` (usb-storage quirk that kills the MSI monitor's fake 22 KB disk), `apps/virtualization.nix` (libvirt+docker), `greetd.nix` (tuigreet → `start-hyprland`), `apps/file-manager.nix` (Thunar), `stylix.nix`, `matugen.nix`, `fonts.nix`, `ssh.nix`, `apps/desktop-apps.nix`, `apps/dev-tools.nix` (which also imports `apps/ai-tools/` — one file per AI/agent-dev CLI: jq, yq, uv, tmux, git-delta, docker-compose, websocat), plus the smaller ones (`apps/wallpaper-engine.nix`, `apps/imagemagick.nix`, `apps/ghostscript.nix`, `apps/sniffnet.nix`, `apps/hashcat.nix`, `apps/netwatch.nix`, `pwnagotchi.nix`, `serial-access.nix`) and `inputs.velocity.nixosModules` (velocity-lock's PAM service).

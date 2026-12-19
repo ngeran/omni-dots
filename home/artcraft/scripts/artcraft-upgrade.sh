@@ -10,7 +10,7 @@
 # status.json rows carry a "kind" and an "updatable" flag (both from
 # versions.json / artcraft-check); only rows with updatable == true are targets:
 #   appimage  download, hash and pin the new AppImage in versions.json.
-#   flake     tag-pinned flake input (mddog): rewrite its release tag in
+#   flake     tag-pinned flake input (rust-anything): rewrite its release tag in
 #             <flakeRoot>/flake.nix, `nix flake update <input>`, stage both
 #             files (the rebuild evaluates the git index), then rebuild once
 #             for the whole batch. A flake row without "updatable" is left

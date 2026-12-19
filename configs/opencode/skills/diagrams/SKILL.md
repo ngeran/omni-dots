@@ -8,7 +8,7 @@ description: Route technical diagrams, flowcharts, and decision trees between Me
 Choose the right diagram engine for the job instead of forcing one tool everywhere.
 
 ## Tool Selection
-- **Mermaid** — quick inline diagrams in Markdown, READMEs, PRs, and Ghostty viewing via `mddog`. Zero extra files or render steps.
+- **Mermaid** — quick inline diagrams in Markdown, READMEs and PRs. Zero extra files or render steps.
 - **`d2`** (`d2 --layout=elk` or `--layout=dagre`) — large decision trees, dense flowcharts, and complex dependency/network graphs (20+ nodes) where real graph auto-layout avoids box/edge collisions. Outputs SVG or PNG directly; supports `--sketch` and built-in themes.
 - **`fireworks-tech-graph`** — curated architecture visuals (5-25 nodes), 12 polished visual styles, offline interactive pan/zoom HTML, editable `.drawio` / `.excalidraw` exports, screenshot import, and PR-diff diagram updates. Load the `fireworks-tech-graph` skill before authoring JSON.
 

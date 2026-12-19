@@ -14,7 +14,7 @@
 # Apps whose hash/url are empty are skipped, so the very first switch works.
 # The first `artcraft-upgrade` fills everything in.
 #
-# Entries with "kind": "flake" (mddog) are pinned as a flake input, not built
+# Entries with "kind": "flake" (rust-anything) are pinned as a flake input, not built
 # here (no hash/url, so the skip above covers them too). artcraft-check reads
 # their installed version from the activated `<bin> --version`; with
 # `"updatable": true` and the input name in `"input"`, artcraft-upgrade bumps
@@ -115,7 +115,7 @@ in
       example = "/home/nikos/.omni-nix";
       description = ''
         Absolute path of the flake checkout that owns the tag-pinned inputs of
-        `"kind": "flake"` rows (mddog). artcraft-upgrade rewrites the tag in
+        `"kind": "flake"` rows (rust-anything). artcraft-upgrade rewrites the tag in
         `<flakeRoot>/flake.nix`, re-locks it and stages both files, because the
         rebuild evaluates the git index. Empty (the default) makes a flake bump
         fail with a message instead of guessing a directory.
