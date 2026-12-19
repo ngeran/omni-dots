@@ -935,3 +935,92 @@ the commits are the user's.
   (FLAKE-PINNED (1), rust-anything only).
 - [ ] Commit this plan's files.
 - [ ] Move this section to `docs/plan-archive.md` when done.
+---
+
+# PLAN — nvim as the default Markdown reader (`nixos-btw`)
+
+Status: **built and gated, awaiting `omni-apply` + the commit** (2026-12-19).
+Date: 2026-12-19
+Session scope: make a double-click on a Markdown file in Thunar open it in nvim.
+One file, `modules/apps/file-manager.nix`: a desktop entry that starts nvim
+inside ghostty, plus the Markdown mime defaults.
+
+## Goal
+Opening a `.md` file from the file manager opens it in nvim. Today the launch
+fails.
+
+## Background (2026-12-19)
+After mddog was removed, `xdg-mime query default text/markdown` prints nothing.
+GIO still names `nvim.desktop` as the default, as a fallback: Markdown is a
+subtype of plain text and nvim is the only app registered for it. That entry
+ships with neovim and has `Terminal=true`, and GLib starts terminal entries
+only through a fixed list of emulators (xterm, gnome-terminal, konsole,
+xfce4-terminal, ...), none of which is installed and none of which is ghostty.
+Proof, the call Thunar makes:
+`gio launch …/nvim.desktop probe.md` → `Unable to find terminal required for
+application`. `xdg-open probe.md` tries browsers and opens nothing. In a
+terminal `nvim file.md` works, and `EDITOR`, `VISUAL` and git's `core.editor`
+are nvim.
+
+## Acceptance criteria
+- [x] N1 The built system has a desktop entry that is not a terminal app, starts
+  nvim inside ghostty, and is the default for `text/markdown`.
+  — 2026-12-19: in the built system, sw/share/applications/nvim-markdown.desktop
+  has Exec=…/ghostty-1.4.0/bin/ghostty -e nvim %F, no Terminal key, and
+  etc/xdg/mimeapps.list lines 15–16 map both Markdown types to it (the 13
+  xarchiver lines kept). With the built dirs, gio mime text/markdown names
+  nvim-markdown.desktop as the default.
+- [x] N2 Launching that entry the way Thunar does, `gio launch <entry> <file>`,
+  starts nvim on the file: the failure above is gone.
+  — 2026-12-19: gio launch …/nvim-markdown.desktop probe.md exited 0; the
+  ghostty log shows "started subcommand path=nvim", the nixvim nvim ran on
+  the file, and the window closed when that nvim was terminated.
+- [x] N3 `nix flake check` ends with `all checks passed!`, the toplevel build
+  exits 0, and the closure diff holds nothing unrelated.
+  — 2026-12-19: nix flake check → all checks passed!, build exit 0. Closure
+  diff: added = nvim-markdown.desktop plus the 12 rebuilt system paths (etc,
+  system-path, the unit and trigger paths, mimeapps.list, the toplevel);
+  removed = only their 12 old hashes.
+- [x] N4 The `reviewer` subagent finds no problem in the staged diff.
+  — 2026-12-19: reviewer verdict "No issues found." on the staged diff. Its
+  notes confirm the five checks: the let-bound `nvimMarkdown` is safe inside
+  `with pkgs;`, the comment is accurate, the 13 xarchiver keys are untouched,
+  bare `nvim` resolves to the nixvim wrapper, the evidence lines match.
+
+## Files to touch
+- `modules/apps/file-manager.nix` — the entry and the two mime defaults.
+
+## Steps
+#### 1. Fix
+- [x] 1 Add `nvimMarkdown`, a `pkgs.makeDesktopItem` with
+  `exec = "${pkgs.ghostty}/bin/ghostty -e nvim %F"` and the mime types
+  `text/markdown` and `text/x-markdown`, to the packages, and make both types
+  default to `nvim-markdown.desktop`.
+  - verify: N1–N3.
+  — 2026-12-19: one staged change, modules/apps/file-manager.nix (+21). The
+  evidence is under N1–N3.
+
+#### 2. Review
+- [x] 2 The `reviewer` subagent on `git diff --cached` (N4).
+  - verify: N4.
+  — 2026-12-19: "No issues found."; the final nix flake check on the staged
+  tree also ended with `all checks passed!` (exit 0).
+
+## Tests / verification
+Evaluation only, no sudo: the check in `CLAUDE.md` with the velocity override,
+the toplevel built to `/tmp/opencode/md-default/result`, then inside the
+result: the entry file, the `mimeapps.list` lines, one `gio launch` of the new
+entry (it opens a ghostty window; the builder closes the nvim it started), and
+the closure diff against `/run/current-system`.
+
+## Out of scope
+- Plain-text files (`.txt`) fail the same way. Not asked, so not changed.
+- `xdg-terminal-exec`, which would make every terminal app launchable: a new
+  package, and its terminal lookup was not verified.
+- The nvim config: it already renders Markdown (`render-markdown`, `marksman`).
+
+## After the plan (user)
+- [ ] `omni-apply`.
+- [ ] Double-click a `.md` file in Thunar: it opens in nvim inside ghostty.
+- [ ] Commit this plan's files.
+- [ ] Move this section to `docs/plan-archive.md` when done.

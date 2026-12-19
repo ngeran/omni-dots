@@ -11,6 +11,20 @@ let
         "$out/libexec/thunar-archive-plugin/xarchiver.tap"
     '';
   });
+
+  # nvim ships only a Terminal=true desktop entry. GLib starts those through a
+  # fixed list of emulators (xterm, gnome-terminal, konsole, ...) that has no
+  # ghostty, so Thunar resolves Markdown to nvim and then fails with "Unable to
+  # find terminal required for application". This entry starts nvim inside
+  # ghostty itself, the same `ghostty -e` call the Velocity launcher makes.
+  nvimMarkdown = pkgs.makeDesktopItem {
+    name = "nvim-markdown";
+    desktopName = "Neovim in Ghostty";
+    exec = "${pkgs.ghostty}/bin/ghostty -e nvim %F";
+    icon = "nvim";
+    categories = [ "Utility" "TextEditor" ];
+    mimeTypes = [ "text/markdown" "text/x-markdown" ];
+  };
 in
 {
   # ============================================================================
@@ -60,6 +74,9 @@ in
     poppler                 # Generates PDF document thumbnails
     libgsf                  # Generates thumbnails for ODF/Office documents
     webp-pixbuf-loader      # Allows Thunar to show thumbnails for .webp images
+
+    # --- Markdown Reader ---
+    nvimMarkdown            # Opens Markdown files in nvim inside ghostty (default for Markdown below)
   ];
 
   # Default archive files to xarchiver so double-clicking them opens it instead
@@ -78,6 +95,10 @@ in
     "application/x-xz" = "xarchiver.desktop";
     "application/x-bzip2" = "xarchiver.desktop";
     "application/zstd" = "xarchiver.desktop";
+
+    # Markdown in nvim inside ghostty (nvimMarkdown above).
+    "text/markdown" = "nvim-markdown.desktop";
+    "text/x-markdown" = "nvim-markdown.desktop";
   };
 
   # ============================================================================
