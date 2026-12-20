@@ -1197,3 +1197,188 @@ CLI-surface comparisons ran before the plan on the identical derivation.
 - [ ] `opencode --version` prints `v2.6.6+bd15a6c2`; start a session.
 - [ ] Commit this plan's files.
 - [ ] Move this section to `docs/plan-archive.md` when done.
+
+---
+
+# PLAN — black GTK3 apps: `adw-gtk3-dark` + Velocity's GTK3 palette (`nixos-btw` + velocity)
+
+Status: **in progress** (2026-12-20)
+Date: 2026-12-20
+Session scope: the user asked how to make every app black like Chromium (Thunar was the example), then said
+"proceed with the safest way to do to this without breaking the existing functionality". This plan covers the
+GTK3 family only: it is the one that is wrong today and cheap to fix. GTK4/libadwaita is already black, and Qt,
+Electron and apps with their own theme engines are per toolkit / per app.
+
+## Goal
+
+Thunar — and every other GTK3 app — is painted from the live Velocity palette, black background today, the way
+Chromium already is; nothing that GTK4/libadwaita, Qt or Chromium show now changes.
+
+## Background (2026-12-20)
+
+- Velocity already pushes the palette to all GTK apps: `ThemeService._syncGtk` writes
+  `~/.config/gtk-4.0/gtk.css` (libadwaita dialect — `window_bg_color`, …) and `~/.config/gtk-3.0/gtk.css`
+  (legacy dialect — `theme_bg_color`, …).
+- Chromium is black because it looks those names up and paints itself. Thunar is grey because the session's
+  GTK theme, `Adwaita-dark`, paints its widgets from literal colors in GTK's built-in stylesheet
+  (`.background { background-color: #353535 }`) and references no named color, so user CSS cannot reach it
+  (GTK 3.24.52 probe: user `@define-color theme_bg_color red` → still `#353535`).
+- `adw-gtk3-dark` (nixpkgs `adw-gtk3` 6.5) is the only packaged GTK3 theme whose rules use named colors
+  (`background-color: @window_bg_color`; 1188 usages of 36 names). GTK3 resolves a rule's `@name` against the
+  user CSS (probe: no override `#222226`; libadwaita dialect in black → `#000000`). It reads the libadwaita
+  dialect, which `gtk3ColorsCss` does not emit — today's GTK3 file covers 3 of those 1188 usages.
+- `configs/hypr/environment.lua` exports `GTK_THEME=Adwaita:dark` session-wide; it overrides `gtk-theme-name`
+  for every GTK app, so `gtk.theme.name` in `home/apps.nix` is inert until that line goes. The same variable
+  makes libadwaita apps follow the GTK theme's sheet instead of their own (GTK 4.24.1 probe: a Hyprland-launched
+  libadwaita app paints `#eeeeec`, a bar-launched one `#dadada`), so the safe move is to remove it, not to point
+  it at the new theme.
+- Who reads what (verified here): GTK3 host apps read `settings.ini` only; GTK 4 ignores `settings.ini` and
+  reads the settings portal — the dconf value the `gsettings` line in `environment.lua` sets at every Hyprland
+  start (aligned to `adw-gtk3-dark` in step 4). Apps launched from the bar, systemd or D-Bus already run without `GTK_THEME`.
+
+## Acceptance criteria
+
+- [x] A1 `gtk3ColorsCss` defines the 22 legacy names, the 27 libadwaita names and `sidebar_backdrop_color`
+  (45 lines); `gtk4ColorsCss` is byte-identical to before.
+- [x] A2 Velocity's own gates pass: `settings/lib/theme-sync.test.mjs`, `tools/run-unit-tests`,
+  `tools/check-all`.
+- [x] A3 The GTK3 CSS the new generator produces from the live palette is identical to today's file in its
+  legacy part, carries the 45 names, and a GTK3 probe on it under `adw-gtk3-dark` reports `bg=#000000`.
+- [ ] A4 `~/.config/gtk-3.0/settings.ini` names `adw-gtk3-dark` and the theme is installed under
+  `/etc/profiles/per-user/nikos/share/themes/`.
+- [ ] A5 `environment.lua` no longer exports `GTK_THEME`; its `GTK_APPLICATION_PREFER_DARK_THEME` and Qt
+  lines are unchanged; its `gsettings … gtk-theme` line names `adw-gtk3-dark`.
+- [ ] A9 Nothing names `Adwaita-dark` any more: the built `hm-dconf.ini` (derived by HM from `gtk.theme.name`)
+  and `environment.lua` agree on `adw-gtk3-dark`, so dconf gets the same value from a switch and from a
+  Hyprland start.
+- [ ] A6 `nix flake check` passes and the toplevel builds — evaluation only, no sudo.
+- [ ] A7 The closure diff adds `adw-gtk3-6.5`, drops `gnome-themes-extra-3.28`, and nothing else.
+- [ ] A8 (after `omni-apply` + re-login, user) Thunar opens with a black background.
+
+## Files to touch
+
+| File | Change |
+|---|---|
+| `PLAN.md` | this section |
+| `~/.config/quickshell/settings/lib/theme-sync.mjs` | `gtk3ColorsCss` also emits the libadwaita dialect + `sidebar_backdrop_color`; both comments rewritten |
+| `~/.config/quickshell/settings/lib/theme-sync.test.mjs` | GTK3 count 22 → 45, new asserts, "no leak" assert now one-way |
+| `home/apps.nix` | GTK theme `Adwaita-dark` / `gnome-themes-extra` → `adw-gtk3-dark` / `adw-gtk3`, with the why |
+| `configs/hypr/environment.lua` | drop the `GTK_THEME` export (comment: the theme comes from HM's `settings.ini`); point the `gsettings … gtk-theme` line at `adw-gtk3-dark` so it matches what HM writes to dconf |
+
+`ThemeService.qml` needs no change: it already writes whatever `gtk3ColorsCss` returns.
+
+## Conventions
+
+- Nix: 2-space indent, `# ── n. Title ──` section banners, the why next to the value.
+- Lua: `hl.env(name, value)`, dashed comment banners.
+- Velocity `.mjs`: 4-space indent, header + concatenated `"@define-color name " + value + ";\n"` lines, last
+  line without a trailing `+`. Tests use `ok(condition, "label")`.
+- Quickshell hot-reloads on save, so the `.mjs` pair is edited and tested on a scratch copy and copied over
+  only when green.
+
+## Steps
+
+#### 1. Velocity: `gtk3ColorsCss` emits both dialects
+- [x] On a scratch copy of the two files, append to `gtk3ColorsCss` the 22 libadwaita names missing from the
+  legacy list (same mappings as `gtk4ColorsCss`; `borders`, `insensitive_fg_color`, `warning_color`,
+  `error_color`, `success_color` are shared and not repeated) plus `sidebar_backdrop_color = background`;
+  rewrite both comments; in the test set the GTK3 count to 45, assert `window_bg_color #000000`,
+  `card_bg_color #161616`, `sidebar_backdrop_color #000000` and keep "gtk4 has no `theme_*`" as a one-way
+  check. Copy the green files over, run the three gates in place, stage them in velocity.
+- verify: `node settings/lib/theme-sync.test.mjs` (in place) prints the new assert count with no failure;
+  `tools/run-unit-tests` and `tools/check-all` end in OK; `git -C ~/.config/quickshell diff --cached --stat`
+  lists exactly the two files.
+  — 2026-12-20: scratch and in place `theme-sync.test: 93 asserts`, 0 FAIL (was 88); `run-unit-tests:
+  OK (45 suites)`; `tools/check-all` exit 0 (`check-ssot: OK`, `check-tools: OK`); staged in velocity:
+  `settings/lib/theme-sync.mjs` (+31/−5), `settings/lib/theme-sync.test.mjs` (+12/−4).
+
+#### 2. The GTK3 CSS is proven on the live palette
+- [x] Run the real generator offline on the live palette. The running bar keeps the module it started
+  with — Quickshell reloaded nothing when the `.mjs` changed, and an IPC re-apply rewrote the file with
+  the OLD generator — so the live shell is left alone and the live file is refreshed after its next start.
+- verify: regenerated GTK4 CSS is byte-identical to the live `gtk-4.0/gtk.css`; the legacy part of the
+  regenerated GTK3 CSS is byte-identical to the live `gtk-3.0/gtk.css`; GTK3 probe (`probe.py`,
+  `GTK_THEME=adw-gtk3-dark`) → today's file `bg=#222226`, new file `bg=#000000`.
+  — 2026-12-20: all three hold (`node /tmp/opencode/gtk3-black/gen.mjs`; live palette background
+  `#000000`, text `#dadada`, accent `#d71921`; 45 defines of which 22 already live).
+
+#### 3. `home/apps.nix`: the GTK theme becomes `adw-gtk3-dark`
+- [ ] `gtk.theme.name = lib.mkForce "adw-gtk3-dark"`, `package = pkgs.adw-gtk3`, plus a comment naming the
+  reason (literal vs named colors) and the `environment.lua` pairing.
+- verify: after step 5, `~/.config/gtk-3.0/settings.ini` in the built generation names `adw-gtk3-dark`.
+
+#### 4. `configs/hypr/environment.lua`: drop the session-wide `GTK_THEME`
+- [ ] Delete `hl.env("GTK_THEME", "Adwaita:dark")` and leave a comment: the theme comes from HM's
+  `settings.ini` (`home/apps.nix`), and a `GTK_THEME` value would win over it and pull libadwaita apps onto
+  the GTK theme's sheet. Also point the `gsettings … gtk-theme` line at `adw-gtk3-dark`: HM's dconf module
+  derives that key from `gtk.theme.name` (seen in the built `hm-dconf.ini`), so leaving `Adwaita-dark` there
+  would leave two writers disagreeing — plain GTK4 apps (the portal file chooser) read the dconf value through
+  the settings portal. Decided with the user on 2026-12-20.
+- verify: `grep -c 'hl.env("GTK_THEME"' configs/hypr/environment.lua` → `0` (the explanatory comment may
+  name the variable); `grep -c GTK_APPLICATION_PREFER_DARK_THEME
+  configs/hypr/environment.lua` → `1`; `grep -c Adwaita-dark configs/hypr/environment.lua` → `0`; the Qt
+  lines are untouched in the diff; the built `hm-dconf.ini` says `gtk-theme='adw-gtk3-dark'`.
+
+#### 5. Stage and evaluate
+- [ ] `git add` the three flake files, then `nix flake check` with the velocity override.
+- verify: ends with `all checks passed!`.
+
+#### 6. Build the toplevel and diff the closure
+- [ ] Build to `/tmp/opencode/gtk3-black/result` with the same override; `nix path-info -r` against
+  `/run/current-system`.
+- verify: added = `adw-gtk3-6.5` and nothing else unexpected; removed = `gnome-themes-extra-3.28` only.
+
+#### 7. Review
+- [ ] `reviewer` subagent on both staged diffs (`~/.omni-nix`, `~/.config/quickshell`).
+- verify: no blocking finding; anything raised is fixed and the gates re-run.
+
+## Tests / verification
+
+Evaluation only, no sudo: the five-step check in `CLAUDE.md` (stage → `nix flake check --override-input velocity
+"git+file:///home/nikos/.config/quickshell?dirty=1"` → toplevel built to `/tmp/opencode/gtk3-black/result` →
+closure diff → reviewer), plus Velocity's own node gates and the GTK3 probe on the real generated file.
+
+## Out of scope
+
+- Qt (`QT_STYLE_OVERRIDE=adwaita-dark`, `QT_QPA_PLATFORMTHEME=qt5ct` — not installed), Electron apps, and apps
+  with their own theme engines (Blender, DaVinci Resolve, OBS): per toolkit / per app.
+- The GTK4/libadwaita output (`gtk4ColorsCss`): libadwaita apps are black today.
+- Stylix / matugen, `CLAUDE.md`, velocity's own `PLAN.md`.
+
+## Risks / open questions
+
+- **The look changes, not only the color.** GTK3 apps go from Adwaita to adw-gtk3 (flat, rounded,
+  libadwaita-style widgets). Rollback is one switch.
+- **Ninety of 1188 usages keep theme defaults** (shade colors, `panel_fg_color`, palette names like `red_4`);
+  the one visible case — an unfocused sidebar — is covered by `sidebar_backdrop_color`.
+- **`gnome-themes-extra` leaves the closure** (18.5 MB; its only referrer was `home-manager-path`). Harmless:
+  it ships no `gtk-4.0` dir, so GTK4 never loaded it; GTK3 host apps now use `adw-gtk3-dark`; no GTK2 app is
+  in the system closure.
+- **Plain GTK4 apps change their stylesheet** (the portal file chooser is the visible one): dconf
+  `gtk-theme='adw-gtk3-dark'` makes them load adw-gtk3's `gtk-4.0` port instead of GTK's built-in fallback
+  sheet, so Velocity's `gtk-4.0` palette reaches them (black). Verified by probe only, not by eye: GtkSettings
+  takes the name from the session dconf (a throwaway db is ignored), and plain GTK4 loads the port and
+  honours the named-color overrides (`#dadada` on black). Reverting is one line in `environment.lua` plus the
+  dconf key, which HM then derives again from `home/apps.nix`. libadwaita apps ignore the name.
+- **Takes effect after re-login.** The exported `GTK_THEME` only disappears with a new Hyprland session; until
+  then Hyprland-launched GTK apps keep today's look.
+- **The live bar runs the old generator until it restarts.** `quickshell-bar.service` does not reload `.mjs`
+  changes; `gtk-3.0/gtk.css` gets its 23 new lines at the first theme action after that.
+- **Without Velocity's file** (deleted by hand) `adw-gtk3-dark` alone is `#222226`, not pure black.
+- A velocity-side failure in the gate is not from this plan.
+
+## After the plan (user)
+- [ ] `omni-apply`.
+- [ ] Log out and back in.
+- [ ] Refresh the live GTK3 file once — the service writes only on a theme action, and the bar must have
+  started once since the `.mjs` change: `qs -c bar ipc call theme applyCustomTheme vector` (or pick the
+  theme in the dashboard), then `grep -c '^@define-color' ~/.config/gtk-3.0/gtk.css` → `45`.
+- [ ] Verify: `grep gtk-theme-name ~/.config/gtk-3.0/settings.ini` → `adw-gtk3-dark`;
+  `systemctl --user show-environment | grep -c '^GTK_THEME='` → `0`;
+  `dconf read /org/gnome/desktop/interface/gtk-theme` → `'adw-gtk3-dark'` (also after a Hyprland restart);
+  Thunar opens black with a red accent, and so does any plain-GTK4 dialog (portal file chooser); Ghostty,
+  zenity and Chromium look as before.
+- [ ] Rollback if wanted: `sudo nixos-rebuild switch --rollback` (theme, `settings.ini`, `environment.lua`);
+  Velocity's extra names are inert under `Adwaita-dark`.
+- [ ] Commit this plan's files (both repos).
+- [ ] Move this section to `docs/plan-archive.md` when done.

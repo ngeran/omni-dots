@@ -34,7 +34,10 @@ hl.env("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1")
 hl.env("QT_QPA_PLATFORMTHEME", "qt5ct")
 
 -- ── Dark Mode Enforcement ─────────────────────────────────────────────────────
-hl.env("GTK_THEME", "Adwaita:dark")
+-- The GTK theme is deliberately NOT exported here: it comes from HM's
+-- settings.ini (home/apps.nix). A session-wide GTK_THEME value would win over
+-- it for every GTK app and pull libadwaita apps onto the GTK theme's sheet,
+-- away from their own — the one Quickshell's gtk-4.0 palette recolors.
 hl.env("GTK_APPLICATION_PREFER_DARK_THEME", "1")
 
 -- ── Autostart Daemons ─────────────────────────────────────────────────────────
@@ -55,12 +58,13 @@ hl.on("hyprland.start", function()
       .. " && systemctl --user start quickshell-bar hypridle")
 
   -- 2. Dark mode: set GTK color-scheme via gsettings
-  --    icon-theme must MATCH home/apps.nix (Papirus-Dark): this dconf write is
-  --    what GTK4/libadwaita apps actually obey, and it re-runs every Hyprland
-  --    start — the old literal "Adwaita" silently overrode the HM-declared
-  --    Papirus-Dark each session.
+  --    gtk-theme and icon-theme must MATCH home/apps.nix (adw-gtk3-dark,
+  --    Papirus-Dark): plain GTK4 apps read them from dconf (libadwaita apps
+  --    use their own stylesheet), and HM writes the same values at every
+  --    switch — this re-runs them at each Hyprland start, so the old literal
+  --    "Adwaita" can no longer silently override the HM-declared theme.
   hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme prefer-dark")
-  hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-theme Adwaita-dark")
+  hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark")
   hl.exec_cmd("gsettings set org.gnome.desktop.interface icon-theme Papirus-Dark")
 
   -- 3. Wallpaper daemon

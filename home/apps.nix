@@ -15,8 +15,15 @@
   gtk = {
     enable = true;
     theme = {
-      name = lib.mkForce "Adwaita-dark";
-      package = pkgs.gnome-themes-extra;
+      # adw-gtk3-dark is the only theme whose GTK3 rules read named colors
+      # (`@window_bg_color` …), so the palette Quickshell writes to
+      # ~/.config/gtk-3.0/gtk.css (velocity: settings/lib/theme-sync.mjs)
+      # actually paints Thunar and every other GTK3 app. Adwaita-dark
+      # hard-codes its colors, which is why GTK3 apps stayed grey next to
+      # Chromium. Paired with configs/hypr/environment.lua, which must not
+      # export a session-wide theme (it would override this value).
+      name = lib.mkForce "adw-gtk3-dark";
+      package = pkgs.adw-gtk3;
     };
     iconTheme = {
       name = "Papirus-Dark";
