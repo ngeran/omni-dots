@@ -1202,7 +1202,8 @@ CLI-surface comparisons ran before the plan on the identical derivation.
 
 # PLAN — black GTK3 apps: `adw-gtk3-dark` + Velocity's GTK3 palette (`nixos-btw` + velocity)
 
-Status: **in progress** (2026-12-20)
+Status: **in progress** (2026-12-20) — built, reviewed and applied (commit `7094083`, `omni-apply` 09:16);
+awaiting a re-login for A8.
 Date: 2026-12-20
 Session scope: the user asked how to make every app black like Chromium (Thunar was the example), then said
 "proceed with the safest way to do to this without breaking the existing functionality". This plan covers the
@@ -1239,20 +1240,41 @@ Chromium already is; nothing that GTK4/libadwaita, Qt or Chromium show now chang
 ## Acceptance criteria
 
 - [x] A1 `gtk3ColorsCss` defines the 22 legacy names, the 27 libadwaita names and `sidebar_backdrop_color`
-  (45 lines); `gtk4ColorsCss` is byte-identical to before.
+  (45 lines — 5 names are shared and written once); `gtk4ColorsCss` is byte-identical to before.
 - [x] A2 Velocity's own gates pass: `settings/lib/theme-sync.test.mjs`, `tools/run-unit-tests`,
   `tools/check-all`.
 - [x] A3 The GTK3 CSS the new generator produces from the live palette is identical to today's file in its
   legacy part, carries the 45 names, and a GTK3 probe on it under `adw-gtk3-dark` reports `bg=#000000`.
-- [ ] A4 `~/.config/gtk-3.0/settings.ini` names `adw-gtk3-dark` and the theme is installed under
+- [x] A4 `~/.config/gtk-3.0/settings.ini` names `adw-gtk3-dark` and the theme is installed under
   `/etc/profiles/per-user/nikos/share/themes/`.
-- [ ] A5 `environment.lua` no longer exports `GTK_THEME`; its `GTK_APPLICATION_PREFER_DARK_THEME` and Qt
+  — 2026-12-20: built and, after `omni-apply`, deployed: `gtk-theme-name=adw-gtk3-dark`; the themes
+  directory lists `adw-gtk3`, `adw-gtk3-dark`.
+- [x] A5 `environment.lua` no longer exports `GTK_THEME`; its `GTK_APPLICATION_PREFER_DARK_THEME` and Qt
   lines are unchanged; its `gsettings … gtk-theme` line names `adw-gtk3-dark`.
-- [ ] A9 Nothing names `Adwaita-dark` any more: the built `hm-dconf.ini` (derived by HM from `gtk.theme.name`)
-  and `environment.lua` agree on `adw-gtk3-dark`, so dconf gets the same value from a switch and from a
-  Hyprland start.
-- [ ] A6 `nix flake check` passes and the toplevel builds — evaluation only, no sudo.
-- [ ] A7 The closure diff adds `adw-gtk3-6.5`, drops `gnome-themes-extra-3.28`, and nothing else.
+  — 2026-12-20: deployed file: `GTK_THEME` export 0, `GTK_APPLICATION_PREFER_DARK_THEME` 1, Qt lines 3
+  (untouched in the diff), `Adwaita-dark` 0, `gsettings … gtk-theme adw-gtk3-dark`.
+- [x] A9 No GTK-theme writer names `Adwaita-dark` any more (Qt's `adwaita-dark` style is a different
+  setting): the built `hm-dconf.ini` (derived by HM from `gtk.theme.name`) and `environment.lua` agree on
+  `adw-gtk3-dark`, so dconf gets the same value from a switch and from a Hyprland start.
+  — 2026-12-20: built `hm-dconf.ini` `gtk-theme='adw-gtk3-dark'` = `environment.lua`; the live value after
+  `omni-apply` is `'adw-gtk3-dark'`.
+- [x] A10 The Theme engine and the global dark-mode plumbing are untouched by this change, and every palette
+  the engine applies still lands 1:1: its GTK4 output is byte-identical to before for every palette; its GTK3
+  output keeps all 22 legacy lines and adds 23; with OLED Pure Black on, the GTK3 background is `#000000` for
+  every preset and every custom theme (added on request after `omni-apply`).
+  — 2026-12-20: `gtk3ColorsCss` has one caller (`_syncGtk`, ThemeService.qml:1392), reached from every apply
+  path through the one `_syncers` registry; nothing in velocity writes a theme name; the Stylix seed is
+  byte-identical across the last three HM generations. `/tmp/opencode/gtk3-black/engine-proof.mjs` ran the
+  engine's own `normalizeBundle` → `clampOLED` over 7 presets, 9 custom themes, the live palette and 4
+  synthetic sources, both clamp states (41 palettes), through the HEAD and the staged generator: 2870 checks,
+  0 FAIL (GTK4 identical; the 22 legacy lines identical; 45 unique names; 16 valid tokens each). GTK3 probe:
+  34/34 emitted files painted exactly their `window_bg_color`, 27 pure black (= the clamp-on set);
+  `GTK_APPLICATION_PREFER_DARK_THEME=1` and dconf `color-scheme 'prefer-dark'` unchanged.
+- [x] A6 `nix flake check` passes and the toplevel builds — evaluation only, no sudo.
+  — 2026-12-20: `all checks passed!`; toplevel `/nix/store/6sfm8z3sxb…-nixos-system-nixos-btw-26.11.20261217.d33083e`.
+- [x] A7 The closure diff adds `adw-gtk3-6.5`, drops `gnome-themes-extra-3.28`, and nothing else.
+  — 2026-12-20: +15 = `adw-gtk3-6.5` + 14 rebuilt HM/system paths; −15 = their old versions +
+  `gnome-themes-extra-3.28`; `hm-putter.json` and the fontconfig file identical modulo store paths.
 - [ ] A8 (after `omni-apply` + re-login, user) Thunar opens with a black background.
 
 ## Files to touch
@@ -1303,12 +1325,14 @@ Chromium already is; nothing that GTK4/libadwaita, Qt or Chromium show now chang
   `#000000`, text `#dadada`, accent `#d71921`; 45 defines of which 22 already live).
 
 #### 3. `home/apps.nix`: the GTK theme becomes `adw-gtk3-dark`
-- [ ] `gtk.theme.name = lib.mkForce "adw-gtk3-dark"`, `package = pkgs.adw-gtk3`, plus a comment naming the
+- [x] `gtk.theme.name = lib.mkForce "adw-gtk3-dark"`, `package = pkgs.adw-gtk3`, plus a comment naming the
   reason (literal vs named colors) and the `environment.lua` pairing.
 - verify: after step 5, `~/.config/gtk-3.0/settings.ini` in the built generation names `adw-gtk3-dark`.
+  — 2026-12-20: the built `settings.ini` names it, and so does the deployed one after `omni-apply`. The
+  comment also says why `lib.mkForce` (reviewer finding).
 
 #### 4. `configs/hypr/environment.lua`: drop the session-wide `GTK_THEME`
-- [ ] Delete `hl.env("GTK_THEME", "Adwaita:dark")` and leave a comment: the theme comes from HM's
+- [x] Delete `hl.env("GTK_THEME", "Adwaita:dark")` and leave a comment: the theme comes from HM's
   `settings.ini` (`home/apps.nix`), and a `GTK_THEME` value would win over it and pull libadwaita apps onto
   the GTK theme's sheet. Also point the `gsettings … gtk-theme` line at `adw-gtk3-dark`: HM's dconf module
   derives that key from `gtk.theme.name` (seen in the built `hm-dconf.ini`), so leaving `Adwaita-dark` there
@@ -1318,25 +1342,39 @@ Chromium already is; nothing that GTK4/libadwaita, Qt or Chromium show now chang
   name the variable); `grep -c GTK_APPLICATION_PREFER_DARK_THEME
   configs/hypr/environment.lua` → `1`; `grep -c Adwaita-dark configs/hypr/environment.lua` → `0`; the Qt
   lines are untouched in the diff; the built `hm-dconf.ini` says `gtk-theme='adw-gtk3-dark'`.
+  — 2026-12-20: `0` / `1` / `0`; the built `hm_environment.lua` differs from the old one in exactly three
+  hunks (the export replaced by its comment, the `gsettings` comment, the theme name); built `hm-dconf.ini`
+  `gtk-theme='adw-gtk3-dark'`.
 
 #### 5. Stage and evaluate
-- [ ] `git add` the three flake files, then `nix flake check` with the velocity override.
+- [x] `git add` the three flake files, then `nix flake check` with the velocity override.
 - verify: ends with `all checks passed!`.
+  — 2026-12-20: staged 3 files (+204/−8); `all checks passed!`, re-run after the step-4 alignment and
+  after the step-7 fixes.
 
 #### 6. Build the toplevel and diff the closure
-- [ ] Build to `/tmp/opencode/gtk3-black/result` with the same override; `nix path-info -r` against
+- [x] Build to `/tmp/opencode/gtk3-black/result` with the same override; `nix path-info -r` against
   `/run/current-system`.
 - verify: added = `adw-gtk3-6.5` and nothing else unexpected; removed = `gnome-themes-extra-3.28` only.
+  — 2026-12-20: `/nix/store/6sfm8z3sxb…-nixos-system-nixos-btw-26.11.20261217.d33083e`; added 15
+  (`adw-gtk3-6.5` + 14 rebuilt HM/system paths), removed 15 (their old versions +
+  `gnome-themes-extra-3.28`). `/run/current-system` is this path after `omni-apply`.
 
 #### 7. Review
-- [ ] `reviewer` subagent on both staged diffs (`~/.omni-nix`, `~/.config/quickshell`).
+- [x] `reviewer` subagent on both staged diffs (`~/.omni-nix`, `~/.config/quickshell`).
 - verify: no blocking finding; anything raised is fixed and the gates re-run.
+  — 2026-12-20: no blocker. Should-fix (the GTK3 output had spot-checks only) fixed with a full-literal `eq`,
+  mutation-tested (two wrong values now fail where the spot checks passed them); nits fixed (`lib.mkForce`
+  reason in `home/apps.nix`, A1/A9 wording). Gates re-run: `theme-sync.test: 94 asserts`, `run-unit-tests`
+  OK, `check-all` OK, `nix flake check` passed; toplevel identical to the applied one. Follow-up review on
+  the fixes: confirmed, no remaining problems.
 
 ## Tests / verification
 
 Evaluation only, no sudo: the five-step check in `CLAUDE.md` (stage → `nix flake check --override-input velocity
 "git+file:///home/nikos/.config/quickshell?dirty=1"` → toplevel built to `/tmp/opencode/gtk3-black/result` →
-closure diff → reviewer), plus Velocity's own node gates and the GTK3 probe on the real generated file.
+closure diff → reviewer), plus Velocity's own node gates, the GTK3 probe on the real generated file, and the
+Theme-engine proof (`/tmp/opencode/gtk3-black/engine-proof.mjs`, scratch) for A10.
 
 ## Out of scope
 
@@ -1368,7 +1406,9 @@ closure diff → reviewer), plus Velocity's own node gates and the GTK3 probe on
 - A velocity-side failure in the gate is not from this plan.
 
 ## After the plan (user)
-- [ ] `omni-apply`.
+- [x] `omni-apply`.
+  — 2026-12-20 09:16: `/run/current-system` is the reviewed build; Home Manager activation finished
+  (`dconfSettings`, `linkGeneration`), no `.backup` files, live dconf `gtk-theme` is `'adw-gtk3-dark'`.
 - [ ] Log out and back in.
 - [ ] Refresh the live GTK3 file once — the service writes only on a theme action, and the bar must have
   started once since the `.mjs` change: `qs -c bar ipc call theme applyCustomTheme vector` (or pick the
@@ -1381,4 +1421,7 @@ closure diff → reviewer), plus Velocity's own node gates and the GTK3 probe on
 - [ ] Rollback if wanted: `sudo nixos-rebuild switch --rollback` (theme, `settings.ini`, `environment.lua`);
   Velocity's extra names are inert under `Adwaita-dark`.
 - [ ] Commit this plan's files (both repos).
+  — 2026-12-20: `omni-nix` was committed as `7094083` before the review; the step-7 fixes to
+  `home/apps.nix` (comment) and this ledger are newer than that commit. Velocity: two files staged, not
+  committed.
 - [ ] Move this section to `docs/plan-archive.md` when done.

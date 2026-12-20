@@ -22,6 +22,9 @@
       # hard-codes its colors, which is why GTK3 apps stayed grey next to
       # Chromium. Paired with configs/hypr/environment.lua, which must not
       # export a session-wide theme (it would override this value).
+      # `lib.mkForce` because Stylix's GTK target sets this same option to
+      # "adw-gtk3". It is off today (`autoEnable = false`, modules/stylix.nix);
+      # the force keeps this value should it ever be switched on.
       name = lib.mkForce "adw-gtk3-dark";
       package = pkgs.adw-gtk3;
     };
