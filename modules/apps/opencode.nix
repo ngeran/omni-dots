@@ -18,23 +18,26 @@
 let
   isSupported = pkgs.stdenv.hostPlatform.system == "x86_64-linux";
 
-  # opencode comes from UPSTREAM (github:sst/opencode, pinned to the v2.4.5
-  # tag in flake.nix) since 2026-12-06: the 26.11 channel AND nixos-unstable
-  # both still shipped 2.3.0 while upstream was on 2.4.5. We call the tag's
-  # own nix/node_modules.nix + nix/opencode.nix against OUR nixpkgs instead
-  # of taking the flake's `packages` output, because that output's pinned
-  # node_modules hash does not reproduce (same bun 1.4.4 on their pinned
-  # nixpkgs and ours — specified sha256-LhAICCt8…, got sha256-mdDpx06d…;
-  # upstream's main has dropped the flake since, so no newer hash exists).
-  # The hash below is what this machine's fetch of the tag's bun.lock
-  # actually produced. History: the release-26.05 pin shipped 1.15.10, which
-  # silently failed every Z.ai call (turns look hung — the error only lands
-  # in the log, not the UI), and the z.ai coding-plan gateway gates on
-  # client version ("OpenCode 1.18.0 or newer"; auth itself passes — see
-  # ~/.local/share/opencode/log). 2.4.5 is well past it.
+  # opencode comes from UPSTREAM (anomalyco/opencode — sst/opencode until the
+  # repo moved — pinned to the v2.6.6 tag in flake.nix) since 2026-12-06: the
+  # 26.11 channel still ships 2.3.0 and nixos-unstable 2.5.1 (2026-12-20).
+  # We call the tag's own nix/node_modules.nix + nix/opencode.nix against OUR
+  # nixpkgs instead of taking the flake's `packages` output: the same two
+  # files, but `rev` and the node_modules hash stay pinned in THIS tree
+  # rather than following upstream's flake.nix. (The output was first
+  # bypassed on 2026-12-06 because the v2.4.5 tag's pinned hash did not
+  # reproduce and an observed one was used; from v2.6.6 on, upstream's
+  # pinned hash reproduces, so the hash below is the tag's nix/hashes.json
+  # value for x86_64-linux.) The tag builds headless (--skip-web-ui): no
+  # embedded Web UI; TUI, CLI and `serve` as an API are unaffected.
+  # History: the release-26.05 pin shipped 1.15.10, which silently failed
+  # every Z.ai call (turns look hung — the error only lands in the log, not
+  # the UI), and the z.ai coding-plan gateway gates on client version
+  # ("OpenCode 1.18.0 or newer"; auth itself passes — see
+  # ~/.local/share/opencode/log). 2.6.6 is well past it.
   node_modules = pkgs.callPackage "${inputs.opencode}/nix/node_modules.nix" {
-    rev = "891bb1ba"; # the v2.4.5 tag commit — upstream's version suffix
-    hash = "sha256-mdDpx06d+ua9sjCe5WP1Y+e2CiO0ucWsORkNVeZ/+3g=";
+    rev = "bd15a6c2"; # the v2.6.6 tag commit — upstream's version suffix
+    hash = "sha256-sEpEq1jjM71fbwWG5+zAj7if8V97k7hrPAZiTOAGBcA="; # the tag's nix/hashes.json, nodeModules.x86_64-linux
   };
   opencodePkg = pkgs.callPackage "${inputs.opencode}/nix/opencode.nix" {
     inherit node_modules;

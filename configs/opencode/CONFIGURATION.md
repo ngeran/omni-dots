@@ -52,8 +52,8 @@
 
 ## 3. Binary Build, Pin & Companion CLIs
 
-- **OpenCode flake input (`flake.nix`):** `opencode = { url = "github:sst/opencode/v2.4.5"; inputs.nixpkgs.follows = "nixpkgs"; };`
-- **Build (`modules/apps/opencode.nix`):** Calls `${inputs.opencode}/nix/node_modules.nix` (with pinned `rev = "891bb1ba"` and observed bun fetch `hash`) and `${inputs.opencode}/nix/opencode.nix` directly against local `nixpkgs`, because upstream's flake `packages` hash did not reproduce. Drop this upstream pin once `nixos-26.11` catches up past `v2.4.5`.
+- **OpenCode flake input (`flake.nix`):** `opencode = { url = "github:anomalyco/opencode/v2.6.6"; inputs.nixpkgs.follows = "nixpkgs"; };` (the repo moved from `sst/opencode`; v2.6.6 since 2026-12-20)
+- **Build (`modules/apps/opencode.nix`):** Calls `${inputs.opencode}/nix/node_modules.nix` (with pinned `rev = "bd15a6c2"` and the tag's `nix/hashes.json` → `nodeModules.x86_64-linux` bun fetch `hash`) and `${inputs.opencode}/nix/opencode.nix` directly against local `nixpkgs` — the same two files upstream's flake `packages` output wraps — so `rev` and the hash stay pinned in this tree. The build is headless (`--skip-web-ui`): no embedded Web UI. Drop this upstream pin once `nixos-26.11` catches up with `v2.6.6`.
 - **Packages installed by `modules/apps/opencode.nix`:** `opencodePkg`, `pkgs.nodejs` (for npx MCP servers), `ai-plugins-update`. Shell alias: `oc = "opencode"`.
 - **Companion OpenCode tooling modules:**
   - `modules/apps/rust-anything.nix` (`home/default.nix`) — tag-pinned flake input (`github:erkamyaman/rust-anything/v5.3.1`), installs `rust-anything` CLI; tracked by `home/artcraft/versions.json`.
@@ -150,7 +150,7 @@
 
 | Component | How to Update |
 |---|---|
-| **OpenCode binary (`v2.4.5`)** | Bump tag in `flake.nix` (`inputs.opencode`), run `nix flake update opencode`, update `rev` and `hash` in `modules/apps/opencode.nix`, run the 5-step gate, then `omni-apply`. |
+| **OpenCode binary (`v2.6.6`)** | Bump tag in `flake.nix` (`inputs.opencode`), run `nix flake update opencode`, update `rev` and `hash` in `modules/apps/opencode.nix` (`hash` = that tag's `nix/hashes.json` → `nodeModules.x86_64-linux`), run the 5-step gate, close opencode sessions and back up `~/.local/share/opencode`, then `omni-apply`. |
 | **Tag-pinned flake CLI (`rust-anything`)** | Checked every 30 min by `artcraft-check.timer` → Quickshell **SOFTWARE** popup (1-click **UPDATE**) or `artcraft-upgrade`. Never duplicate `github:<owner>/<repo>/` in `flake.nix` comments (`artcraft-upgrade.sh` requires exactly 1 match). |
 | **Rolling-main AI plugins (`~/github/ai-plugins/*`)** | Run `ai-plugins-update` (fast-forward pulls clean repos, skips dirty trees, prints commit summary; no rebuild needed). |
 | **Nixpkgs tools (`d2`, `librsvg`, `cairosvg`, `pillow`, `nodejs`, `nixfmt`, `shfmt`)** | `omni-update` (or targeted `nix flake update nixpkgs` + gate + `omni-apply`). |

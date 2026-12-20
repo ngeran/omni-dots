@@ -1024,3 +1024,176 @@ the closure diff against `/run/current-system`.
 - [ ] Double-click a `.md` file in Thunar: it opens in nvim inside ghostty.
 - [ ] Commit this plan's files.
 - [ ] Move this section to `docs/plan-archive.md` when done.
+---
+
+# PLAN — opencode 2.6.6 through the upstream source pin (`nixos-btw`)
+
+Status: **built and gated, awaiting `omni-apply` + the commit** (2026-12-20) — proposed with
+`plan-first` in the build session on the heels of the read-only investigation below; the user
+said "proceed — use your better judgment". The builder's steps stop before `omni-apply` and
+the commit.
+Date: 2026-12-20
+Session scope: move the opencode source pin from tag v2.4.5 to v2.6.6. The pin and its
+explanation live in four files — `flake.nix` (+ `flake.lock`), `modules/apps/opencode.nix`,
+`CLAUDE.md`, `configs/opencode/CONFIGURATION.md`. No other input moves.
+Revert point: `bac5866` ("Updated"), clean tree on `main`.
+
+## Goal
+`opencode --version` prints `v2.6.6+bd15a6c2` after `omni-apply` — built from upstream's v2.6.6
+tag against the system's one nixpkgs — and every place that documents the pin says 2.6.6.
+
+## Inputs / outputs and an example
+In: upstream tag `v2.6.6` (commit `bd15a6c20e7fc1af357e209f5627f184e644c40c`, tagged
+2026-12-20) and our locked nixpkgs (2026-12-17, bun 1.4.5).
+Out: the same derivation shape as today, `opencode-2.6.6+bd15a6c2` from the tag's
+`nix/node_modules.nix` + `nix/opencode.nix`, plus the four documents.
+Example: `opencode --version` → today `opencode v2.4.5+891bb1ba`, after `omni-apply`
+`opencode v2.6.6+bd15a6c2`. In the module, `rev = "891bb1ba"` with a hash this machine observed
+becomes `rev = "bd15a6c2"` with the hash upstream pins in the tag's `nix/hashes.json`.
+
+## Background (2026-12-20)
+- 2.6.6 is in no nixpkgs branch. nixos-26.11 (our lock of 2026-12-17 and the channel head
+  `278fc098` of 2026-12-19) ships 2.3.0; nixos-unstable and master 2.5.1; the PRs #603606
+  (→ 2.6.5) and #603793 (→ 2.6.0) are open. "Drop the pin when the channel catches up" is not
+  available, and dropping it today is a downgrade (2.4.5 → 2.3.0).
+- The repo moved: `sst/opencode` → `anomalyco/opencode` (GitHub answers 301 to the old name).
+- The tag's packaging since 2.4.5: `nix/hashes.json` is per platform now
+  (`nodeModules.x86_64-linux = sha256-sEpEq1jjM71fbwWG5+zAj7if8V97k7hrPAZiTOAGBcA=`); both nix
+  files keep their signatures; the build is `bun --bun ./script/build.ts --single --skip-install
+  --skip-ripgrep --skip-web-ui` — headless, the Web UI is not embedded; the tag also ships
+  `flake.nix` (`packages.<system>.opencode` wraps the same two files) and `nix/desktop.nix`.
+- It builds here: the read-only probe `/tmp/opencode/opencode-266/probe.nix` (our locked
+  nixpkgs, `rev = "bd15a6c2"`, the tag's own hash) built
+  `/nix/store/d4hphsz0imv3b65n87d1pwx01pv0rw0n-opencode-2.6.6+bd15a6c2` (exit 0,
+  versionCheckHook passed, `--version` → `opencode v2.6.6+bd15a6c2`, closure 290 MiB). The
+  2.4.5-era override — an observed hash because the tag's pinned one did not reproduce — has
+  nothing to carry over: upstream's hash reproduces on our bun 1.4.5.
+- This user's data, 2.6.6 probe against the live 2.4.5 in an isolated HOME: the `opencode.json`
+  schema file is byte-identical between the tags; `opencode mcp` on the live config prints the
+  same output and exits 0 on both; the subcommand list is the same 18 on both. The session DB
+  gains nine migrations (70 → 79), all additive (new tables and indexes, one guarded
+  `ALTER TABLE automation ADD timeout`); the runner is id-based, so nothing re-runs.
+
+## Acceptance criteria
+- [x] O1 `flake.lock`'s `opencode` node is the v2.6.6 commit (`bd15a6c2…`, owner `anomalyco`),
+  and no other node changed.
+  — 2026-12-20: one hunk, inside the opencode node only.
+- [x] O2 The built system holds `opencode-2.6.6+bd15a6c2` — the probe's store path
+  `d4hphsz0…`, so the flake builds exactly what was probed.
+  — 2026-12-20: the only opencode path in the closure is
+  `/nix/store/d4hphsz0imv3b65n87d1pwx01pv0rw0n-opencode-2.6.6+bd15a6c2`; the built system's
+  `etc/profiles/per-user/nikos/bin/opencode` resolves to it and prints
+  `opencode v2.6.6+bd15a6c2`. No opencode derivation was built in the gate run — the store
+  already held the probe's. (The node_modules derivation is a build input only, not a closure
+  member; this line first said otherwise.)
+- [x] O3 No live text still presents 2.4.5, `891bb1ba`, the observed hash or "does not
+  reproduce" as the current state. `git grep -nE '891bb1ba|mdDpx06d|sst/opencode/v2\.4\.5' --
+  . ':!PLAN.md' ':!docs'` prints nothing, and each of the four files names v2.6.6. Historical
+  plan text stays verbatim.
+  — 2026-12-20: after the re-lock the grep prints nothing; the remaining 2.4.5 / sst mentions
+  in the four files are dated history lines.
+- [x] O4 The gate: `nix flake check` ends with `all checks passed!`, the toplevel build exits 0,
+  and the closure diff is the opencode derivations swapped (old removed, new added) plus the
+  rebuilt system paths — nothing else.
+  — 2026-12-20: check → `all checks passed!`, build exit 0. Closure diff 12 added / 12
+  removed: opencode `2.4.5+891bb1ba` → `2.6.6+bd15a6c2`; `hm_CONFIGURATION.md` (the §3/§8 doc
+  edit); and the paths that reference them — home-manager-files, home-manager-path,
+  home-manager-generation, user-environment, etc, system-units, the home-manager-nikos unit,
+  the toplevel, plus `hm-putter.json` (HM's file manifest, names home-manager-files) and
+  `hm_hmfontconfigfonts.xml` (names home-manager-path). Nothing unrelated.
+- [x] O5 The `reviewer` subagent finds no problem in the staged diff.
+  — 2026-12-20: verdict "No blocking issues found." — lock, rev, hash, URL, the three doc
+  sites, comments, scope, secrets and the plan format agree with the tag's source (read from
+  the store) and with the diff. Two minor notes, both handled: the "Files to touch" row gave
+  the pre-edit line numbers for the two flake.nix comments (now described by name); the
+  revert point `bac5866` was confirmed by the builder before the first edit
+  (`git log --oneline -1` → `bac5866 Updated`) — the reviewer's shell was denied.
+
+## Files to touch
+| File | Change |
+|---|---|
+| `flake.nix` | opencode URL → the v2.6.6 tag under the repo's new owner; the two comments re-dated and re-worded (the exception sentence in the nixpkgs comment, and the opencode input block) |
+| `flake.lock` | `nix flake update opencode` — only the `opencode` node |
+| `modules/apps/opencode.nix` | `rev = "bd15a6c2"`, the tag's x86_64-linux hash, header comment |
+| `CLAUDE.md` | the "Live exception" sentence under Version pins & gotchas |
+| `configs/opencode/CONFIGURATION.md` | §3 the two pin bullets, §8 the opencode row |
+| `PLAN.md` | this section |
+
+## Steps
+#### 1. Plan
+- [x] 1 Append this section to `PLAN.md`.
+  - verify: stage it, then `nix flake check --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1"`
+    ends with `all checks passed!`.
+  — 2026-12-20: staged; `nix flake check` → `all checks passed!`.
+
+#### 2. Bump
+- [x] 2 `flake.nix` (URL + comments), `modules/apps/opencode.nix` (rev, hash, comment),
+  `CLAUDE.md`, `configs/opencode/CONFIGURATION.md`.
+  - verify: O3.
+  — 2026-12-20: the O3 grep's only hit was `flake.lock`'s opencode node (step 3's job);
+  the remaining 2.4.5 / sst mentions in the four files are dated history lines;
+  v2.6.6 named in flake.nix (5), the module (4), CLAUDE.md (1),
+  CONFIGURATION.md (3). `nix/hashes.json` of the tag re-read: the pinned hash is
+  its `nodeModules.x86_64-linux`.
+
+#### 3. Lock
+- [x] 3 `nix flake update opencode`, run without the velocity override so nothing dirty reaches
+  the lock.
+  - verify: O1 — `git diff flake.lock` touches only the `opencode` node.
+  — 2026-12-20: one hunk in the opencode node only: rev `bd15a6c2…`, ref `v2.6.6`,
+  owner `anomalyco`, narHash `sha256-auOGbFQFl1APLnj6zF1GBdrsuwi7ee1/k46HgS/+O/4=`,
+  lastModified 1797748585 (2026-12-20). No other node changed.
+
+#### 4. Gate
+- [x] 4 Stage the six files; `nix flake check` (override); toplevel build to
+  `/tmp/opencode/opencode-2.6.6/result`; closure diff against `/run/current-system`.
+  - verify: O2, O4.
+  — 2026-12-20: six files staged; check → `all checks passed!`; build exit 0 (logs:
+  `/tmp/opencode/opencode-2.6.6/{check,build}.log`); the evidence for the closure is under
+  O2 and O4.
+
+#### 5. Review
+- [x] 5 The `reviewer` subagent on `git diff --cached` (O5); fix any finding, then re-run the
+  check on the staged tree.
+  — 2026-12-20: "No blocking issues found."; the one text fix is under O5, and the final
+  `nix flake check` on the staged tree ended with `all checks passed!` (exit 0;
+  `/tmp/opencode/opencode-2.6.6/check-final.log`).
+
+## Tests / verification
+Evaluation only, no sudo: the five-step check in `CLAUDE.md` (stage → `nix flake check` with the
+velocity override → toplevel built to `/tmp/opencode/opencode-2.6.6/result` → closure diff →
+reviewer). The binary is exercised from its store path (`--version`); the config-load and
+CLI-surface comparisons ran before the plan on the identical derivation.
+
+## Out of scope
+- Taking upstream's `packages.<system>.opencode` output instead of calling the two files: it
+  builds now that the hash reproduces, and would remove the per-bump `rev`/`hash` constants — but
+  it changes the reviewed wiring and the version suffix (Nix's 7-char `shortRev` against the 8
+  upstream uses). Its own plan if wanted.
+- Any other flake input; `omni-update` is the user's.
+- `configs/opencode/CONFIGURATION.md` line 59 names rust-anything `v5.3.1` where `flake.nix`
+  has `v6.3.0` — drift that predates this plan; noticed, not touched.
+- Historical text in `PLAN.md` and `docs/plan-archive.md`.
+
+## Risks / open questions
+- **The DB does not roll back with the system.** The first 2.6.6 start runs nine additive
+  migrations on `~/.local/share/opencode/opencode.db`. `sudo nixos-rebuild switch --rollback`
+  restores the 2.4.5 binary, not the DB, and 2.4.5 on a migrated DB is untested. Close every
+  opencode session and copy `~/.local/share/opencode` (1.8 GB; `opencode*.db*` at the least)
+  before the first start.
+- **No Web UI.** The tag's Nix build is headless (`--skip-web-ui`): `opencode serve` works as
+  an API, but its browser UI has nothing to serve. TUI, CLI and the MCP config are unaffected.
+- **Tagged today.** v2.6.6 has had no soak. If it misbehaves, v2.6.5 is the same change with
+  another tag — three constants (URL, `rev`, hash from that tag's `nix/hashes.json`).
+- **Owner rename.** The lock will say `anomalyco`; the redirect makes both names equivalent
+  today. `artcraft-upgrade.sh` is unaffected — opencode is not an artcraft row — and no comment
+  repeats a `github:<owner>/<repo>/` prefix.
+- A velocity-side failure in the gate is not from this plan.
+
+## After the plan (user)
+- [ ] Close running opencode sessions; back up the data:
+  `cp -a ~/.local/share/opencode ~/.local/share/opencode.bak-2.4.5`.
+- [ ] `omni-apply`.
+- [ ] `opencode --version` prints `v2.6.6+bd15a6c2`; start a session.
+- [ ] Commit this plan's files.
+- [ ] Move this section to `docs/plan-archive.md` when done.

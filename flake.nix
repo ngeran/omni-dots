@@ -7,8 +7,9 @@
     # old extra pins bought us — Hyprland 0.57.2 + its version-coupled portal
     # 1.5.0, opencode 2.3.0, matugen 4.2.0 and davinci-resolve 21.1.2 — so those
     # apps follow the system lock and cannot drift away from it.
-    # (One live exception: opencode rides upstream's flake until the channel
-    # catches up with 2.4.x — see its input below.)
+    # (One live exception: opencode is built from upstream's source pin until
+    # the channel catches up with it — 2.6.6 as of 2026-12-20; see its input
+    # below.)
 
     # History: `nixpkgs-unstable` fed matugen/opencode/davinci/hyprland until
     # 26.11 caught up; a `nixpkgs-davinci` exact rev pinned Resolve 21.1.1
@@ -80,21 +81,23 @@
     };
 
     # -- OPENCODE (AI coding agent CLI) --
-    # sst/opencode: consumed as a SOURCE pin (same pattern as netwatch),
-    # tag v2.4.5, nixpkgs follows ours. We do NOT use its `packages` output:
-    # its pinned node_modules hash does not reproduce (checked 2026-12-06 with
-    # the SAME bun 1.4.4 on their pinned nixpkgs and ours — specified
-    # sha256-LhAICCt8…, got sha256-mdDpx06d…), and upstream's main has since
-    # dropped the flake, so there is no newer hash to take. Instead
-    # modules/apps/opencode.nix calls the tag's own nix/node_modules.nix and
-    # nix/opencode.nix against OUR nixpkgs with the observed hash — an
-    # override on the upstream build. Why the pin exists: that day the 26.11
-    # channel AND nixos-unstable both still shipped 2.3.0 while upstream was
-    # on 2.4.5. `omni-update` re-resolves this tag; a version bump is a
-    # one-line tag change here. When the channel catches up, drop the pin
-    # like the 2026-11-29 cleanup above.
+    # anomalyco/opencode (sst/opencode until the repo moved): consumed as a
+    # SOURCE pin (same pattern as netwatch), tag v2.6.6, nixpkgs follows
+    # ours. We do NOT use its `packages` output: modules/apps/opencode.nix
+    # calls the tag's own nix/node_modules.nix and nix/opencode.nix against
+    # OUR nixpkgs — the same two files that output wraps — so `rev` and the
+    # node_modules hash stay pinned in this tree. (2026-12-06, when the pin
+    # was v2.4.5, that output's hash did not reproduce and an observed one
+    # was used; since v2.6.6 upstream's pinned hash reproduces here.) The
+    # tag's build is headless: no embedded Web UI. Why the pin exists: the
+    # 26.11 channel AND nixos-unstable still ship 2.3.0 and 2.5.1
+    # (2026-12-20) while upstream is on 2.6.6. `omni-update` re-resolves
+    # this tag; a version bump is the tag here, `nix flake update opencode`,
+    # and `rev` + `hash` in the module (configs/opencode/CONFIGURATION.md
+    # §8). When the channel catches up, drop the pin like the 2026-11-29
+    # cleanup above.
     opencode = {
-      url = "github:sst/opencode/v2.4.5";
+      url = "github:anomalyco/opencode/v2.6.6";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
