@@ -1202,8 +1202,8 @@ CLI-surface comparisons ran before the plan on the identical derivation.
 
 # PLAN — black GTK3 apps: `adw-gtk3-dark` + Velocity's GTK3 palette (`nixos-btw` + velocity)
 
-Status: **in progress** (2026-12-20) — built, reviewed and applied (commit `7094083`, `omni-apply` 09:16);
-awaiting a re-login for A8.
+Status: **in progress** (2026-12-20) — built, reviewed, committed (`7094083` + `8e7255f`, velocity `efa06b3`) and
+applied (09:16, 09:30); the live GTK3 file is refreshed. Only the re-login (A8) and the visual check remain.
 Date: 2026-12-20
 Session scope: the user asked how to make every app black like Chromium (Thunar was the example), then said
 "proceed with the safest way to do to this without breaking the existing functionality". This plan covers the
@@ -1409,19 +1409,32 @@ Theme-engine proof (`/tmp/opencode/gtk3-black/engine-proof.mjs`, scratch) for A1
 - [x] `omni-apply`.
   — 2026-12-20 09:16: `/run/current-system` is the reviewed build; Home Manager activation finished
   (`dconfSettings`, `linkGeneration`), no `.backup` files, live dconf `gtk-theme` is `'adw-gtk3-dark'`.
+  — 2026-12-20 09:30: second apply, after the commits — `/run/current-system` is the same path `6sfm8z3sxb…`
+  (they changed no derivation); dconf `gtk-theme` `'adw-gtk3-dark'`, `color-scheme` `'prefer-dark'`.
 - [ ] Log out and back in.
-- [ ] Refresh the live GTK3 file once — the service writes only on a theme action, and the bar must have
+- [x] Refresh the live GTK3 file once — the service writes only on a theme action, and the bar must have
   started once since the `.mjs` change: `qs -c bar ipc call theme applyCustomTheme vector` (or pick the
   theme in the dashboard), then `grep -c '^@define-color' ~/.config/gtk-3.0/gtk.css` → `45`.
+  — 2026-12-20: bar restarted 09:30:52 (`quickshell-bar.service`, pid 145017), theme action 09:31:37.
+  `~/.config/gtk-3.0/gtk.css` has 45 defines and is byte-identical to the file predicted from the new
+  generator; `gtk-4.0/gtk.css` is byte-identical to the copy taken before the change. GTK3 probe on the live
+  file: `#000000`, no CSS parse errors. Bar journal since the restart: only the Bluetooth page-timeout lines
+  that the 05:00 start also printed (23), nothing from theming.
 - [ ] Verify: `grep gtk-theme-name ~/.config/gtk-3.0/settings.ini` → `adw-gtk3-dark`;
   `systemctl --user show-environment | grep -c '^GTK_THEME='` → `0`;
   `dconf read /org/gnome/desktop/interface/gtk-theme` → `'adw-gtk3-dark'` (also after a Hyprland restart);
   Thunar opens black with a red accent, and so does any plain-GTK4 dialog (portal file chooser); Ghostty,
   zenity and Chromium look as before.
+  — 2026-12-20 09:34: the three commands hold (`adw-gtk3-dark`, `0`, `'adw-gtk3-dark'`). The visual part
+  waits for the re-login: until then a GTK3 app launched by a Hyprland keybind still inherits
+  `GTK_THEME=Adwaita:dark` and paints `#353535` (as before the change); one launched from the bar paints
+  `#000000`.
 - [ ] Rollback if wanted: `sudo nixos-rebuild switch --rollback` (theme, `settings.ini`, `environment.lua`);
   Velocity's extra names are inert under `Adwaita-dark`.
-- [ ] Commit this plan's files (both repos).
+- [x] Commit this plan's files (both repos).
   — 2026-12-20: `omni-nix` was committed as `7094083` before the review; the step-7 fixes to
   `home/apps.nix` (comment) and this ledger are newer than that commit. Velocity: two files staged, not
   committed.
+  — 2026-12-20 09:30: both committed — `omni-nix` `8e7255f Black Mode` (on `7094083`), velocity `efa06b3
+  Theme Sync`; both trees clean. (Ledger lines timed 09:30 and later are newer than both.)
 - [ ] Move this section to `docs/plan-archive.md` when done.
