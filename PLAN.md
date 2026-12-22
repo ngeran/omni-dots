@@ -1651,3 +1651,417 @@ calls) needs the real gateway and a minted pass: user-side (A8).
 - [ ] Rollback if wanted: `sudo nixos-rebuild switch --rollback` (provider, export, docs).
 - [ ] Commit this plan's files.
 - [ ] Move this section to `docs/plan-archive.md` when done.
+  — 2026-12-22: the first two boxes (the gateway's `config.toml`, the pass) are taken over by the plan below — its
+  steps 1–2 do them and step 3 proves the wire. `omni-apply`, the new-shell check, the rollback, the commit and the
+  archive stay here; A8 is read as covering `gateway-anthropic/glm-5.4` too.
+
+---
+
+# PLAN — OpenCode → the local `llm-gateway`, phase 2: Z.ai, Nemotron, DeepSeek V4.1 (`nixos-btw`)
+
+Status: **planned** (2026-12-22) — nothing built yet. The builder waits for approval and for the four decisions in
+"Risks / open questions" (Q1–Q4; each has a recommendation, and the steps are written for the recommendations).
+Date: 2026-12-22
+Session scope: the user asked "Opencode uses the llm-gateway to connect to Z.ai and the local llm, also explore the
+possibility for opencode to use the llm gateway for DeepSeek V4.1 and Nemotron. How we can make it happen, test it
+and troubleshoot in case of errors", with a guide (`~/github/ngeran/llm-gateway/how_to.md`, untracked) that walks a
+throw-away gateway on `127.0.0.1:8081`. This is phase 2 of the plan above (2026-12-21: provider `gateway`, built
+and gated at `b96e616`, not yet applied). Phase 2 finishes the gateway side — its live `config.toml`, the pass, the
+admin token — proves the wire with curl, then extends the OpenCode side to every nickname. `omni-apply`, the
+long-running gateway process and the commits stay with the user.
+
+## Goal
+
+OpenCode reaches the local Strata model, Z.ai (the same wire format and 1M context as today's default) and Nemotron
+through the user's `llm-gateway` on `127.0.0.1:8090`, each under a nickname and with one visitor pass; the gateway's
+own config is fixed and proven by curl before OpenCode is pointed at it; DeepSeek V4.1 joins the same way once a
+paid key exists. The default model, the agents and the direct providers are what they are today.
+
+## Inputs / outputs and an example
+
+- In: the gateway's live `config.toml` (gitignored, `~/github/ngeran/llm-gateway`); Strata on `127.0.0.1:8080`
+  (model `qwen4-35b-a3b-ud-q4_k_xl`); the keys bash startup already exports (`ZAI_API_KEY`, `NVIDIA_NIM_API_KEY`, and
+  `GATEWAY_KEY` once phase 1 is applied); a paid DeepSeek key only for Q3.
+- Out: a working `config.toml` (listen `127.0.0.1:8090`, Strata on 8080 with its real model id, env-sourced upstream
+  keys, the nicknames below, the minted pass hash); two local secret files; `providers.gateway` with three more
+  models and a new `providers.gateway-anthropic` in the flake; documentation with a troubleshooting table.
+- Example: in OpenCode, `/models` offers `gateway/smart`; a prompt goes to
+  `http://127.0.0.1:8090/v1/chat/completions` with `model: "smart"` and `Authorization: Bearer gw-…`; the gateway
+  tries Strata first and, when Strata is down, Z.ai `glm-5.4`, and the answer carries the upstream's `model` field.
+  `gateway-anthropic/glm-5.4` sends `POST /v1/messages` with `anthropic-beta: context-1m-2025-08-07` — the bytes
+  OpenCode sends today to `api.z.ai`, only to the gateway, which adds the Z.ai key upstream.
+
+## Background (2026-12-22, all read-only)
+
+- Live state: `/run/current-system` predates `b96e616` (phase 1), so the deployed `opencode.json` has no `gateway`
+  provider and no shell exports `GATEWAY_KEY` yet. This plan's checks compare against the live system, as phase 1's
+  did — the diffs below therefore show both phases together.
+- The guide does not apply here as written: it listens on 8081 (everything else — `config.example.toml`, the gateway
+  README, `opencode.nix`, phase 1 — says 8090), it edits `~/.config/opencode/opencode.json` by hand in the legacy
+  V1 shape (the file is a read-only HM symlink and the repo uses V2), and it keeps its three secrets in `~/gw-test`
+  (this repo keeps secrets under `~/.config/secrets/`; the pass is already wired as `llm_gateway_key`).
+- The gateway's live `config.toml`: `listen = "0.0.0.0:8080"` (Strata's port — it cannot start while Strata runs),
+  `strata` and `strata_anthropic` at `:8000` (Strata serves on 8080), `local-qwen` and `smart` name `Qwen4-35B-A3B`
+  (Strata's real id is `qwen4-35b-a3b-ud-q4_k_xl`), `smart` has the Strata target only, `zai`/`zai_anthropic` carry
+  no `api_key_env` (vault only), the `opencode` key still says `PASTE_ANOTHER_HASH_HERE`. It parses — tried on a
+  copy on 18090 today: `gateway listening`, plus the expected "vault is OFF" and "dashboard … switched off" warnings.
+  `target/debug/llm-gateway` (built 15:36 today) is newer than every source file and than HEAD `812618e`.
+- Model ids, probed today with the exported keys (values never printed): Z.ai lists `glm-5.4`, `glm-5.3`,
+  `glm-5.3-flash` on BOTH doors — `https://api.z.ai/api/coding/paas/v4/models` and
+  `https://api.z.ai/api/anthropic/v1/models`. NVIDIA NIM lists the three Nemotron ids the module already pins.
+  Strata's `GET /v1/models` names `qwen4-35b-a3b-ud-q4_k_xl` (131072 context).
+- Doors: the gateway does no format translation, and a nickname is served through a door only when one of its
+  providers speaks that door's format (`proxy.rs`, `the_model_list_only_names_what_the_door_can_serve`): plain
+  `GET /v1/models` lists the OpenAI-door nicknames, a request with `anthropic-version` the Anthropic-door ones. So
+  Z.ai gets two sets of nicknames — the OpenAI door inside the `smart` chain (Strata speaks OpenAI format only) and
+  the Anthropic door for glm-5.4 itself, where the gateway passes every `anthropic-*` header through and adds the
+  Z.ai key: the 1M-context beta works unchanged. Through the OpenAI door glm-5.4 has no verified 1M opt-in, which is
+  why there is no `gateway/glm-5.4`.
+- Upstream keys: `api_key_env` is read from the gateway's own environment at startup (vault first, then env). A
+  gateway started from an interactive bash inherits `ZAI_API_KEY` / `NVIDIA_NIM_API_KEY` (pid 58803's environ shows
+  exactly that) — one source of truth, no master key, no dashboard entry. A provider with no key anywhere is still
+  called, without a header, and a 401/403 then logs `provider 'x' answered 401 Unauthorized and the gateway has no
+  key for it (env var … is not set …)`.
+- DeepSeek V4.1: the free Zen model `deepseek-v4.1-flash-free` cannot go through the gateway — an anonymous call to
+  `https://opencode.ai/zen/v1/chat/completions` answers `429 Free usage limit reached. Free models work in OpenCode`,
+  and the gateway forwards none of the client headers that would identify OpenCode. It stays on the direct
+  `opencode` provider. A paid key does go through: DeepSeek's official API is OpenAI-compatible at
+  `https://api.deepseek.com/v1`, model `deepseek-flash` — the id the official pricing page lists today for the
+  current V4.1 Flash (`deepseek-v4-pro`, `deepseek-v4-flash` beside it). `DEEPSEEK_API_KEY` is not a catalog
+  variable on this install (a scratch value changed no `opencode models` line), so it enables nothing else. No
+  DeepSeek key exists on the machine, and none of its limits are published on that page — the row below is
+  conservative.
+- OpenCode V2 provider schema (Context7, `packages/schema/src/config/provider.ts`): `package`, `name`, `settings`
+  (`baseURL`, `apiKey`), top-level `headers`, `models` — the shape the module uses; `@opencode/ai/providers/anthropic`
+  is what `zai-gateway` uses. `OPENCODE_CONFIG` points the CLI at another config file and `opencode run
+  --standalone -m provider/model` runs one prompt; the phase-1 scratch harness (`/tmp/opencode/llm-gateway/check.sh`,
+  `env -i`, scratch XDG dirs) is the model for both.
+- Ports today: 8080 Strata (pid 13523, `--parallel 1`); a debug gateway from another session listens on
+  `127.0.0.1:18080` (`/tmp/gw-local/config.toml`, pid 58803) and is left alone; nothing on 8090.
+
+## The nicknames (one table, both sides)
+
+| Nickname (= OpenCode model id) | Door | Gateway provider → upstream model | OpenCode limits (context / output) |
+|---|---|---|---|
+| `local-qwen` | OpenAI | `strata` → `qwen4-35b-a3b-ud-q4_k_xl` | 131072 / 16384 (unchanged) |
+| `smart` | OpenAI | `strata` → `qwen4-35b-a3b-ud-q4_k_xl`, then `zai` → `glm-5.4` | 131072 / 16384 (unchanged) |
+| `nemotron-3.5-lightning` | OpenAI | `nvidia` → `nvidia/nemotron-3.5-lightning-30b-a3b` | 262144 / 32768 |
+| `nemotron-3.5-super-vl` | OpenAI | `nvidia` → `nvidia/nemotron-3.5-super-vl-120b-a12b` | 1048576 / 8192 |
+| `nemotron-3-ultra` | OpenAI | `nvidia` → `nvidia/nemotron-3-ultra-550b-a55b` | 1000000 / 32768 |
+| `deepseek-v4.1-flash` (Q3 only) | OpenAI | `deepseek` → `deepseek-flash` | 131072 / 8192 (conservative) |
+| `glm-5.4` | Anthropic | `zai_anthropic` → `glm-5.4` | 1000000 / 131072 |
+| `glm-5.3-flash` | Anthropic | `zai_anthropic` → `glm-5.3-flash` | 1000000 / 65536 |
+
+The OpenAI-door rows are `gateway/<nickname>`; the Anthropic-door rows `gateway-anthropic/<nickname>`. Every limit
+except DeepSeek's is the direct provider's number — same wire.
+
+## Acceptance criteria
+
+- [ ] A1 The gateway's live `config.toml` starts on `127.0.0.1:8090` with the real Strata id, Strata on 8080, the
+  nicknames of the table, `smart` = Strata then Z.ai `glm-5.4`, and `api_key_env` on `zai`, `zai_anthropic`, `nvidia`
+  (and `deepseek` with Q3). Its startup log has no `env var ZAI_API_KEY is not set` / `NVIDIA_NIM_API_KEY is not set`
+  line.
+- [ ] A2 The pass and the admin token exist under `~/.config/secrets/`, mode 600, and appear in neither the ledger, a
+  commit nor a chat; only the pass hash is in `config.toml`.
+- [ ] A3 Wire: against a temporary instance, `GET /v1/models` lists exactly the OpenAI-door rows and — with
+  `anthropic-version` — the Anthropic-door ones; every new nickname answers a one-line prompt with the upstream's
+  `model` name; a streamed answer and a tool call cross both doors intact; `smart` is answered by `glm-5.4` when its
+  Strata target is unreachable; `/admin/providers` reports `zai` as `env`.
+- [ ] A4 The generated `opencode.json` differs from the deployed one by `providers.gateway` (phase 1's block plus the
+  Nemotron rows, plus DeepSeek with Q3) and by `providers["gateway-anthropic"]` only.
+- [ ] A5 Gate 1–5: `all checks passed!`, toplevel built to `/tmp/opencode/gw-plan/result`, closure diff = the HM paths
+  only, reviewer without a blocking finding; no key-shaped string in the staged diff.
+- [ ] A6 `CONFIGURATION.md` names the new secret files, both providers, the nickname table and the troubleshooting
+  rows.
+- [ ] A7 (after `omni-apply`, user) phase 1's A8 plus `gateway-anthropic/glm-5.4`: listed, a prompt answered, a tool
+  run.
+
+## Files to touch
+
+| File | Change |
+|---|---|
+| `~/github/ngeran/llm-gateway/config.toml` | gitignored live config: listen, the two Strata URLs, the Strata model ids, `smart`'s second target, `api_key_env`, provider `nvidia` (+ `deepseek` with Q3), the new nicknames, the `opencode` key's hash. Copied first to `/tmp/opencode/gw-plan/config.toml.orig` — it is untracked, so that copy is the only revert point |
+| `~/.config/secrets/llm_gateway_key`, `~/.config/secrets/llm_gateway_admin_token` | new, mode 600 (step 2, Q4) |
+| `~/.config/secrets/deepseek_key` | new, the user's, with Q3 only |
+| `modules/apps/opencode.nix` | three models in `providers.gateway.models`; `providers.gateway-anthropic` after it; the `DEEPSEEK_API_KEY` export line with Q3 |
+| `configs/opencode/CONFIGURATION.md` | §2 secret rows; §4 the `gateway` bullet rewritten, a `gateway-anthropic` bullet, a troubleshooting table |
+| `PLAN.md` | this section; the dated note under phase 1's user checklist |
+
+Not touched: any tracked file of the gateway repo (`config.example.toml`, `README.md`, `CLIENTS.md` — the last one's
+OpenCode example is still the legacy V1 shape), the agents, the default model, the direct providers,
+`local-only.opencode.json` (still right to deny `gateway`: `smart` reaches the cloud, and `gateway-anthropic` is
+cloud only — the same `*` rule denies it), `CLAUDE.md`.
+
+## Conventions
+
+- Nix as in phase 1: 2-space indent, the why next to the value, closing tags `}; # providers.<id>`. The new block
+  copies `zai-gateway` (package, `settings`, `headers`, `models`) and sits right after `providers.gateway`.
+- `{env:VAR}` only; never a literal key in a tracked file. Secret files only under `~/.config/secrets/`, mode 600.
+- The gateway's rules hold: no format translation, one door per nickname, the visitor pass never goes upstream, only
+  `body["model"]` is rewritten. Its config is TOML with `deny_unknown_fields` — a typo is refused at startup by name.
+- Scratch under `/tmp/opencode/gw-plan/`. The temporary gateway instances are the builder's to start AND stop, by
+  pid — never `pkill -x llm-gateway`, which would also take the 18080 instance.
+- `omni-apply`, the long-running gateway, the commits: the user's.
+
+## Steps
+
+#### 0. Revert point and the binary
+- [ ] `mkdir -p /tmp/opencode/gw-plan && cp ~/github/ngeran/llm-gateway/config.toml
+  /tmp/opencode/gw-plan/config.toml.orig`; in the gateway repo `nix shell nixpkgs#cargo nixpkgs#gcc --command cargo
+  build --locked` (a rebuild — no source changes in this plan).
+- verify: `cmp` of the live file and the copy is silent; build exit 0; `ss -ltn | grep -c ':8090 '` → `0`;
+  `echo "${ZAI_API_KEY:+set} ${NVIDIA_NIM_API_KEY:+set}"` → `set set` in the builder's shell (the temporary
+  instances inherit them).
+
+#### 1. The gateway's live `config.toml`
+- [ ] Edit, in this order:
+  - `listen = "127.0.0.1:8090"` (was `0.0.0.0:8080`: Strata's port, and the LAN).
+  - `[providers.strata] base_url = "http://127.0.0.1:8080/v1"` and `[providers.strata_anthropic] base_url =
+    "http://127.0.0.1:8080"` (both were `:8000`).
+  - `api_key_env = "ZAI_API_KEY"` added to `[providers.zai]` and `[providers.zai_anthropic]`.
+  - New providers, next to the others:
+    ```toml
+    [providers.nvidia]
+    base_url = "https://integrate.api.nvidia.com/v1"
+    api_key_env = "NVIDIA_NIM_API_KEY"
+
+    [providers.deepseek]            # Q3 only
+    base_url = "https://api.deepseek.com/v1"
+    api_key_env = "DEEPSEEK_API_KEY"
+    ```
+  - `[[models.local-qwen]]` and the Strata target of `[[models.smart]]`: `model = "qwen4-35b-a3b-ud-q4_k_xl"` (was
+    `Qwen4-35B-A3B`).
+  - New targets, per the table:
+    ```toml
+    [[models.smart]]
+    provider = "zai"
+    model = "glm-5.4"
+
+    [[models.glm-5.4]]
+    provider = "zai_anthropic"
+    model = "glm-5.4"
+
+    [[models.glm-5.3-flash]]
+    provider = "zai_anthropic"
+    model = "glm-5.3-flash"
+
+    [[models.nemotron-3.5-lightning]]
+    provider = "nvidia"
+    model = "nvidia/nemotron-3.5-lightning-30b-a3b"
+
+    [[models.nemotron-3.5-super-vl]]
+    provider = "nvidia"
+    model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+
+    [[models.nemotron-3-ultra]]
+    provider = "nvidia"
+    model = "nvidia/nemotron-3-ultra-550b-a55b"
+
+    [[models.deepseek-v4.1-flash]]  # Q3 only
+    provider = "deepseek"
+    model = "deepseek-flash"
+    ```
+  - Everything else — the `zai` → glm-5.3 and OpenRouter nicknames, the `claude-*` aliases, the `claude-code` key,
+    `[dashboard]` — stays as it is.
+- verify: step 3's temporary start prints `gateway listening on 127.0.0.1:8090` and no `… is not set` line for the
+  two keys (A1); both `GET /v1/models` lists match the table (A3).
+
+#### 2. The pass and the admin token (Q4)
+- [ ] In the gateway repo — neither value is echoed:
+  ```bash
+  OUT=$(./target/debug/llm-gateway new-key)
+  KEY=$(printf '%s\n' "$OUT" | grep -o 'gw-[0-9a-f]\{64\}'); HASH=$(printf '%s\n' "$OUT" | sed -n 's/^ *hash = "\(.*\)"$/\1/p')
+  (umask 077; printf '%s' "$KEY" > ~/.config/secrets/llm_gateway_key)
+  (umask 077; head -c 24 /dev/urandom | base64 > ~/.config/secrets/llm_gateway_admin_token)
+  ```
+  then `HASH` replaces `PASTE_ANOTHER_HASH_HERE` in the `opencode` key. The hand-made alternative (Q4): the token with
+  the same `head -c 24 … | base64` line, the pass with `(umask 077; cat > ~/.config/secrets/llm_gateway_key)`, paste,
+  Enter, Ctrl-D — the pass then has to be minted by hand and its hash pasted.
+- verify: `stat -c '%a %s %n'` on both files → `600`, the pass 67 bytes (`gw-` + 64 hex, no newline);
+  `grep -c 'PASTE_ANOTHER' ~/github/ngeran/llm-gateway/config.toml` → `0`; `git -C ~/github/ngeran/llm-gateway
+  status --porcelain` names neither `config.toml` (ignored) nor a new file; `git -C ~/.omni-nix diff --cached | grep -c
+  'gw-[A-Za-z0-9]'` → `0` (re-checked at step 7).
+
+#### 3. Wire tests against a temporary instance
+- [ ] Start one from the builder's shell, test, stop it by pid:
+  ```bash
+  cd ~/github/ngeran/llm-gateway
+  GATEWAY_ADMIN_TOKEN="$(cat ~/.config/secrets/llm_gateway_admin_token)" ./target/debug/llm-gateway config.toml \
+    > /tmp/opencode/gw-plan/gateway-8090.log 2>&1 & GW_PID=$!
+  KEY=$(cat ~/.config/secrets/llm_gateway_key); TOKEN=$(cat ~/.config/secrets/llm_gateway_admin_token); GW=http://127.0.0.1:8090
+  curl -s $GW/healthz
+  curl -s -H "Authorization: Bearer $KEY" $GW/v1/models | jq -r '.data[].id' | sort                              # OpenAI-door rows
+  curl -s -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01" $GW/v1/models | jq -r '.data[].id' | sort       # Anthropic-door rows
+  for m in local-qwen smart nemotron-3.5-lightning nemotron-3.5-super-vl nemotron-3-ultra deepseek-v4.1-flash; do
+    curl -s $GW/v1/chat/completions -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+      -d "{\"model\":\"$m\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with exactly: ok\"}],\"max_tokens\":512}" \
+      | jq -c --arg m "$m" '{asked: $m, model, text: .choices[0].message.content, error}'
+  done
+  for m in glm-5.4 glm-5.3-flash; do
+    curl -s $GW/v1/messages -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01" -H "Content-Type: application/json" \
+      -d "{\"model\":\"$m\",\"max_tokens\":64,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with exactly: ok\"}]}" \
+      | jq -c --arg m "$m" '{asked: $m, model, text: [.content[]? | .text?], error}'
+  done
+  curl -sN $GW/v1/chat/completions -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+    -d '{"model":"local-qwen","stream":true,"messages":[{"role":"user","content":"Count from 1 to 5"}],"max_tokens":48}' | grep -c '^data:'
+  curl -s $GW/v1/chat/completions -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+    -d '{"model":"local-qwen","messages":[{"role":"user","content":"What is the weather in Paris? Use the tool."}],"tools":[{"type":"function","function":{"name":"get_weather","description":"Current weather for a city","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}],"max_tokens":512}' \
+    | jq -c '[.choices[0].message.tool_calls[]? | .function.name]'
+  curl -s $GW/v1/messages -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01" -H "Content-Type: application/json" \
+    -d '{"model":"glm-5.4","max_tokens":512,"tools":[{"name":"get_weather","description":"Current weather for a city","input_schema":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}],"messages":[{"role":"user","content":"What is the weather in Paris? Use the tool."}]}' \
+    | jq -c '[.content[].type]'
+  curl -s -H "Authorization: Bearer $TOKEN" $GW/admin/providers | grep -o '"source":"[a-z]*"' | sort | uniq -c
+  curl -s -o /dev/null -w '%{http_code}\n' $GW/dashboard
+  curl -s $GW/v1/chat/completions -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+    -d '{"model":"glm-5.4","messages":[{"role":"user","content":"ok"}],"max_tokens":16}'      # wrong door, on purpose
+  curl -s $GW/v1/chat/completions -H "Content-Type: application/json" \
+    -d '{"model":"smart","messages":[{"role":"user","content":"ok"}],"max_tokens":16}'        # no pass, on purpose
+  kill -INT $GW_PID; wait $GW_PID
+  ```
+  Expected: every prompt row carries `model` = the upstream's name and a non-empty `text` (a reasoning model may
+  spend part of `max_tokens` thinking — 512 leaves room); the stream has several `data:` lines; both tool probes
+  name `get_weather` / contain `tool_use` (a model that answers in prose instead is recorded, not a blocker — the
+  point is that `tools` and the `tool_calls` / `tool_use` blocks cross the gateway unchanged); `/admin/providers`
+  says `"source":"env"` for `zai` and `nvidia`; `/dashboard` is `200`; the two deliberate mistakes give the
+  door-mismatch and the `missing API key` error — their exact wording goes into the table of step 6. `deepseek-v4.1-flash`
+  is in the loop only with Q3 and a key file.
+  Then the fallback: a second scratch instance, started from `/tmp/opencode/gw-plan`, on `18090`, with a copy of the
+  file whose `listen` is `127.0.0.1:18090` and whose `strata` base_url is `http://127.0.0.1:18099/v1` (nothing
+  listens there); `smart` must be answered by `glm-5.4`. Stop it the same way.
+- verify: A3 holds; `ss -ltn | grep -cE ':(8090|18090) '` → `0`; each log ends with the shutdown line; outputs kept
+  under `/tmp/opencode/gw-plan/`.
+
+#### 4. `modules/apps/opencode.nix`
+- [ ] In `providers.gateway.models`, after `smart`: the three Nemotron rows (and `deepseek-v4.1-flash` with Q3), each
+  `capabilities.tools = true` with the table's limits and a name ending in "(via llm-gateway)"; one sentence more in
+  the banner comment: the list is the gateway's `config.toml`, OpenAI door only. After `}; # providers.gateway` a new
+  `gateway-anthropic` block copied from `zai-gateway`: `package = "@opencode/ai/providers/anthropic"`, `name =
+  "llm-gateway (local, Anthropic door)"`, `settings.baseURL = "http://127.0.0.1:8090/v1"`, `settings.apiKey =
+  "{env:GATEWAY_KEY}"`, `headers = { anthropic-beta = "context-1m-2025-08-07"; }` (no `authorization` header: the
+  gateway reads the pass from `x-api-key` and never forwards it), models `glm-5.4` and `glm-5.3-flash` with the direct
+  provider's limits. With Q3: a fourth guarded export line in `programs.bash.initExtra`, `~/.config/secrets/deepseek_key`
+  → `DEEPSEEK_API_KEY`, and one sentence in its comment.
+- verify: `git -C ~/.omni-nix add modules/apps/opencode.nix`; `nix flake check --override-input velocity
+  "git+file:///home/nikos/.config/quickshell?dirty=1"` ends with `all checks passed!`; `git -C ~/.omni-nix diff
+  --cached --stat` lists only that file.
+
+#### 5. Build, closure diff, the generated config, the scratch model lists
+- [ ] Build the toplevel to `/tmp/opencode/gw-plan/result`; closure diff against `/run/current-system` (phase 1 is
+  not applied, so the diff is both phases: the names of phase 1's step 3, plus `hm_CONFIGURATION.md` after step 6);
+  compare the generated `opencode.json` with the deployed one; list the models of both files in the scratch env
+  (a `check.sh` under `/tmp/opencode/gw-plan/`, adapted from the phase-1 one: `del(.providers.gateway,
+  .providers["gateway-anthropic"])`, the expected delta = the table's rows as `gateway/…` and `gateway-anthropic/…`
+  lines). Then, with the 8090 instance of step 3 up again, one prompt through OpenCode itself in that scratch env
+  (`GATEWAY_KEY` from the file; the live `prompts/`, `agents/`, `commands/` copied in):
+  `opencode run --standalone -m gateway/smart "Reply with exactly: ok"`, and the same on
+  `gateway-anthropic/glm-5.4`; stop the instance after.
+- verify: A4 — `diff` of `jq -S .` on the deployed file against `jq -S 'del(.providers.gateway,
+  .providers["gateway-anthropic"])'` on the new one is empty; `jq -r '.providers | keys[]'` prints `gateway
+  gateway-anthropic nvidia-nemotron ollama opencode zai-gateway`; the model keys of both providers are the table's;
+  `bashrc` differs from the live one by the `GATEWAY_KEY` line (and `DEEPSEEK_API_KEY` with Q3) — phase 1's line,
+  applied together with this plan; `hm-putter.json` identical modulo the HM path. The scratch `opencode models` delta
+  is exactly the added lines, nothing removed (the catalog's rotating `opencode/*-free` lines vary by fetch — phase
+  1's note — so the deployed file is listed twice and the stable list is used). A5 — anything outside the HM paths is
+  named in the ledger, not waved through. The two `opencode run` probes answer — or, if the scratch env cannot load
+  the plugin or the `{file:…}` references, the message is recorded and A7 covers OpenCode-level runs after
+  `omni-apply`.
+
+#### 6. `configs/opencode/CONFIGURATION.md`
+- [ ] §2: a row for `llm_gateway_admin_token` (and `deepseek_key` with Q3) after the `llm_gateway_key` one. §4: the
+  `gateway` bullet rewritten — OpenAI door, the nicknames, the limits, the wire status after step 3 — and a
+  `gateway-anthropic` bullet after it; a short "gateway: what you see → what it means" table at the end of §4 with
+  the exact messages recorded in step 3.
+- verify: `git -C ~/.omni-nix add configs/opencode/CONFIGURATION.md`; `nix flake check` → `all checks passed!`; build
+  again to the same `result`; closure diff as in step 5 plus `hm_CONFIGURATION.md`; A4 and the scratch delta still
+  hold.
+
+#### 7. Review
+- [ ] Stage `PLAN.md`; `reviewer` subagent on `git -C ~/.omni-nix diff --cached`.
+- verify: no blocking finding; anything raised is fixed and the gates re-run.
+
+## Tests / verification
+
+Evaluation only, no sudo: the five-step check in `CLAUDE.md` (stage by path → `nix flake check --override-input
+velocity "git+file:///home/nikos/.config/quickshell?dirty=1"` → toplevel built to `/tmp/opencode/gw-plan/result` →
+closure diff → reviewer), the generated-config comparison (A4) and the scratch `opencode models` / `opencode run`
+probes (step 5). The gateway side is proven by curl against temporary instances (A3) before OpenCode is touched.
+Nothing is switched and no gateway is left running; `omni-apply` and the long-running gateway are the user's.
+
+## Troubleshooting (goes into `CONFIGURATION.md` §4 with the exact wordings of step 3)
+
+| You see | It means | Do this |
+|---|---|---|
+| `cannot listen on 127.0.0.1:8090: Address already in use …` at startup | another gateway holds the port | `ss -ltnp \| grep ':8090 '`, stop that pid, start again |
+| a startup error that names a field (`unknown field …`, a duplicate, `… is not an ip:port`) | a typo in `config.toml` — every table refuses unknown keys | fix the named field; `diff /tmp/opencode/gw-plan/config.toml.orig ~/github/ngeran/llm-gateway/config.toml` |
+| `cannot listen on 0.0.0.0:8080` in the log | the old `listen` line is back | step 1 |
+| `INFO provider 'zai': env var ZAI_API_KEY is not set (a vault key can be used instead)` at startup | the gateway was started from a shell that does not export the key | start it from a new interactive bash; `echo "${ZAI_API_KEY:+set}"` must print `set` there first |
+| `WARN GATEWAY_ADMIN_TOKEN is not set: the dashboard and key onboarding are switched off` | started without the token | prefix the start command with `GATEWAY_ADMIN_TOKEN="$(cat ~/.config/secrets/llm_gateway_admin_token)"`; the models work without it |
+| `WARN no GATEWAY_MASTER_KEY: the key vault is OFF` | expected with the env route (Q1) | nothing |
+| `WARN key 'opencode' may use every model (its allow-list has "*")` | the pass may ask for any nickname | nothing, or list the nicknames in that key's `models` |
+| `missing API key` / `invalid key` error body | no `Authorization: Bearer gw-…`, or a pass whose hash is not under `[[keys]]` | the pass file against the `hash` line (step 2); in OpenCode `GATEWAY_KEY` stays empty until `omni-apply` and a new shell |
+| a nickname refused on one of the doors | asked through the wrong door (`glm-5.4` on `/v1/chat/completions`, `smart` on `/v1/messages`) | the table: `gateway` is the OpenAI door, `gateway-anthropic` the Anthropic door |
+| `502 … all providers failed: strata …`, connection refused in the log | Strata is down, or its `base_url` still says `:8000` | `curl 127.0.0.1:8080/v1/models`; step 1 |
+| `502 … all providers failed: zai …`, and the log's `answered 401 … has no key for it` | no Z.ai key in the gateway's environment | the `api_key_env` rows of step 1; restart from a shell that exports it |
+| an upstream `400` / `Unknown Model` passed through | a nickname maps to an id the provider does not know | the id in the table; `GET <upstream>/models` |
+| `429` with `Retry-After` | the LAST target's rate limit, passed through | wait; a chain moves on only after a connect error, a 5xx, a 429, a 408 or 600 s without a first byte |
+| DeepSeek `401` (with the no-key hint) / `402` | no key / empty balance | `~/.config/secrets/deepseek_key` (Q3), top up, restart the gateway |
+| `opencode models` shows no `gateway/` line | the config is not applied | `omni-apply` (brings phase 1 too); `readlink -f ~/.config/opencode/opencode.json` is the new store path |
+| `gateway/*` is listed, every call says connection refused | the gateway is not running | start it ("After the plan"); the direct providers keep working meanwhile |
+| dashboard `admin is off` / `wrong admin token` / `too many wrong admin tokens` | no token set / another word / five wrong guesses, shut until the minute is over | the start command; `cat ~/.config/secrets/llm_gateway_admin_token`; wait a minute |
+
+## Out of scope
+
+- A systemd unit for the gateway (and for Strata), a release build, `admin_listen`, the vault / master-key route.
+- Any tracked file of the gateway repo, including `CLIENTS.md`'s legacy OpenCode example and `config.example.toml`.
+- The free Zen DeepSeek through the gateway (refused for other clients — verified today);
+  `opencode/deepseek-v4.1-flash-free` stays on the direct provider.
+- Moving the default model or the agents to the gateway (Q2 — a one-line follow-up plan once it has run a while).
+- OpenAI ↔ Anthropic translation in the gateway; Nemotron or DeepSeek as further hops of `smart`; scoping the
+  `opencode` pass to named nicknames; the `claude-code` key.
+
+## Risks / open questions
+
+- **Q1 — where the gateway gets the upstream keys.** Recommendation: the environment (`api_key_env`), as written —
+  the keys stay in one place, no master key to lose. The vault (master key file + dashboard SET, the guide's route)
+  is the alternative, and becomes the right one the day the gateway runs as a systemd unit, which inherits no shell.
+- **Q2 — the default model and the agents.** Recommendation: unchanged (`zai-gateway/glm-5.4`,
+  `zai-gateway/glm-5.3-flash`). The gateway is a foreground process: while it is down every `gateway*` model fails,
+  and the plan/build agents should not depend on a terminal staying open. `gateway-anthropic/glm-5.4` is the
+  ready-made target for a later switch — same wire, same limits.
+- **Q3 — DeepSeek V4.1.** Recommendation: not in this build unless a paid key is at hand — every DeepSeek line is
+  marked "Q3 only". With a key: DeepSeek's official API (`deepseek-flash`, `~/.config/secrets/deepseek_key`), or —
+  with an OpenCode Go subscription — Zen's paid `deepseek-v4.1-flash` at `https://opencode.ai/zen/v1` (then under a
+  non-catalog variable name, since `OPENCODE_API_KEY` would switch on the whole built-in `opencode` catalog).
+- **Q4 — who creates the two local secrets.** Recommendation: the builder, as in step 2 — both are generated on the
+  machine, written with mode 600 and never shown. The hand-made commands are given beside it.
+- `smart` reaches the cloud: its second hop spends Z.ai credits whenever the first hop fails by connect error, 5xx,
+  429, 408 or 600 s without a first byte. Strata runs `--parallel 1`, so a busy Strata makes a second visitor wait
+  rather than fail. A 4xx from Strata is passed through, never retried upstream.
+- The dashboard logs bodies (`[dashboard] log_bodies = true`, the existing setting): prompts that cross the gateway,
+  code included, are readable at `/dashboard` while it runs — behind the admin token, on 127.0.0.1 only.
+- NVIDIA logs free-tier I/O (unchanged by the hop); the same will hold for DeepSeek.
+- `GATEWAY_KEY` (and `DEEPSEEK_API_KEY` with Q3) are exported to every process started from an interactive bash, like
+  the existing keys.
+- A nickname renamed in `config.toml` misses in OpenCode until the module follows (a rebuild); a wrong limit only
+  moves compaction. The model ids are today's: the first call through the gateway shows the `model` each resolved to.
+- A velocity-side failure in the gate is not from this plan.
+
+## After the plan (user)
+- [ ] Answer Q1–Q4 (or take the recommendations) and approve the section.
+- [ ] `omni-apply` — brings phase 1 (`b96e616`) and this plan.
+- [ ] New shell (the export lives in `programs.bash.initExtra`): `echo "${GATEWAY_KEY:+set}"` → `set`;
+  `opencode models | grep -E '^gateway(-anthropic)?/'` → the table's rows.
+- [ ] Start the gateway in a terminal of its own and leave it open — from an interactive bash, so the keys are
+  exported there:
+  `cd ~/github/ngeran/llm-gateway && GATEWAY_ADMIN_TOKEN="$(cat ~/.config/secrets/llm_gateway_admin_token)" ./target/debug/llm-gateway config.toml`
+  (the guide's `cargo run -- config.toml` is the equivalent).
+- [ ] Dashboard `http://127.0.0.1:8090/dashboard`, token = `cat ~/.config/secrets/llm_gateway_admin_token`:
+  Providers tab, `zai` shows `env`.
+- [ ] A7: `/models` → `gateway/smart`, a prompt and a tool; `gateway-anthropic/glm-5.4`, a prompt and a tool; both
+  show up in the dashboard.
+- [ ] With Q3: a key and credit at platform.deepseek.com, `(umask 077; cat > ~/.config/secrets/deepseek_key)`,
+  paste, Enter, Ctrl-D; a new shell; restart the gateway (it reads its environment at startup).
+- [ ] Rollback if wanted: `sudo nixos-rebuild switch --rollback` (both phases' Nix); the gateway config from
+  `/tmp/opencode/gw-plan/config.toml.orig`.
+- [ ] Commit this plan's files.
+- [ ] Move both gateway sections to `docs/plan-archive.md` when A7 (and phase 1's A8) is ticked.
