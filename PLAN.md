@@ -1659,7 +1659,11 @@ calls) needs the real gateway and a minted pass: user-side (A8).
 
 # PLAN — OpenCode → the local `llm-gateway`, phase 2: Z.ai, Nemotron, DeepSeek V4.1 (`nixos-btw`)
 
-Status: **building** (2026-12-22) — approved by the user on 2026-12-22: Q1 the environment (`api_key_env`), Q2 the
+Status: **built and applied** (2026-12-22; committed as `df6d22c`, `omni-apply` run by the user — the live system is
+the latest build) — A7 is open until the gateway is started (nothing listens on 8090 yet); the ledger's closing
+lines and the reviewer's two doc fixes are staged, uncommitted. **Rotate three secrets — see the dated note under
+A2.**
+Approved by the user on 2026-12-22: Q1 the environment (`api_key_env`), Q2 the
 default model and the agents unchanged, Q3 DeepSeek skipped (every "Q3 only" line is out of this build), Q4 the
 builder creates the two local secrets. `omni-apply` ran for phase 1 before the build (HEAD `af3b25e`, clean tree —
 the revert point), so the checks compare against a live system that already has `providers.gateway`; see the dated
@@ -1697,8 +1701,9 @@ paid key exists. The default model, the agents and the direct providers are what
 ## Background (2026-12-22, all read-only)
 
 - Live state: `/run/current-system` predates `b96e616` (phase 1), so the deployed `opencode.json` has no `gateway`
-  provider and no shell exports `GATEWAY_KEY` yet. This plan's checks compare against the live system, as phase 1's
-  did — the diffs below therefore show both phases together.
+  provider and no shell exports `GATEWAY_KEY` yet — true when this was written; `omni-apply` landed phase 1 on
+  2026-12-22, before the build, so the checks below compare against a live system that already has both and the
+  diffs show this plan's changes alone.
   — 2026-12-22, build session: `omni-apply` has run. The live `opencode.json` (`dfibdn0k…-home-manager-files`) has
   phase 1's `gateway` provider (`local-qwen`, `smart`); `~/.config/secrets/llm_gateway_key` did not exist yet, so
   `GATEWAY_KEY` is still empty in a new shell until step 2. Consequences for the checks: the closure diff against
@@ -1772,6 +1777,16 @@ except DeepSeek's is the direct provider's number — same wire.
   line.
 - [x] A2 The pass and the admin token exist under `~/.config/secrets/`, mode 600, and appear in neither the ledger, a
   commit nor a chat; only the pass hash is in `config.toml`.
+  — 2026-12-22: held through the build — step 2's minting printed nothing, and the pass-shaped grep on every
+  staged diff gave `0`.
+  — 2026-12-22, after `omni-apply`: **the builder broke this.** A post-apply check script
+  (`/tmp/opencode/gw-plan/live-check.sh`, rewritten since) printed the values of `GATEWAY_KEY`, `ZAI_API_KEY` and
+  `NVIDIA_NIM_API_KEY` into the session's output — a wrong parameter expansion (`${VAR:-unset}` gives the value
+  when the variable is set). No tracked file and no file under `/tmp` holds them; they are in this session's
+  transcript (stored locally, and sent to the model provider as context). A leaked key is rotated, not only
+  deleted: new Z.ai and NVIDIA keys from their consoles into `~/.config/secrets/zai_key` and `nvidia_key`; a new
+  pass with `./target/debug/llm-gateway new-key` — its `hash = "…"` into `config.toml`'s `opencode` key, the pass
+  into `~/.config/secrets/llm_gateway_key`; then a new shell and a gateway restart (it reads its keys at start).
 - [x] A3 Wire: against a temporary instance, `GET /v1/models` lists exactly the OpenAI-door rows and — with
   `anthropic-version` — the Anthropic-door ones; every new nickname answers a one-line prompt with the upstream's
   `model` name; a streamed answer and a tool call cross both doors intact; `smart` is answered by `glm-5.4` when its
@@ -1781,8 +1796,14 @@ except DeepSeek's is the direct provider's number — same wire.
   — 2026-12-22: passed — `jq -S .` of the deployed file equals `jq -S 'del(<the three Nemotron rows>,
   .providers["gateway-anthropic"])'` of the generated one, before and after step 6; phase 1's block was already
   applied, so the delta is this plan's rows alone.
-- [ ] A5 Gate 1–5: `all checks passed!`, toplevel built to `/tmp/opencode/gw-plan/result`, closure diff = the HM paths
+- [x] A5 Gate 1–5: `all checks passed!`, toplevel built to `/tmp/opencode/gw-plan/result`, closure diff = the HM paths
   only, reviewer without a blocking finding; no key-shaped string in the staged diff.
+  — 2026-12-22: passed — `all checks passed!` at steps 4, 6 and 7; toplevel at `/tmp/opencode/gw-plan/result`
+  (`vvhkhb2yrqm…`, after the last doc edit); closure diff 9 added / 9 removed, the same derivation names —
+  generation paths only (`etc`, `hm-putter.json`, `hm_CONFIGURATION.md`, `hm_opencodeopencode.json`,
+  `home-manager-files`, `home-manager-generation`, the toplevel, `system-units`,
+  `unit-home-manager-nikos.service`); the reviewer found nothing blocking; the pass-shaped grep on the staged
+  diff gives `0`.
 - [x] A6 `CONFIGURATION.md` names the new secret files, both providers, the nickname table and the troubleshooting
   rows.
   — 2026-12-22: passed — §2 rows `llm_gateway_key` and `llm_gateway_admin_token`; §4 bullets `gateway` and
@@ -1790,6 +1811,9 @@ except DeepSeek's is the direct provider's number — same wire.
   exact wordings.
 - [ ] A7 (after `omni-apply`, user) phase 1's A8 plus `gateway-anthropic/glm-5.4`: listed, a prompt answered, a tool
   run.
+  — 2026-12-22, after `omni-apply` (live = the latest build, `vvhkhb2yrqm…`): listed — `opencode models` prints all
+  seven rows; `GATEWAY_KEY` is set in a new interactive bash. The prompt and the tool wait for the gateway to be
+  started: nothing listens on 8090.
 
 ## Files to touch
 
@@ -2007,7 +2031,8 @@ cloud only — the same `*` rule denies it), `CLAUDE.md`.
   .providers["gateway-anthropic"])'` on the new one is empty; `jq -r '.providers | keys[]'` prints `gateway
   gateway-anthropic nvidia-nemotron ollama opencode zai-gateway`; the model keys of both providers are the table's;
   `bashrc` differs from the live one by the `GATEWAY_KEY` line (and `DEEPSEEK_API_KEY` with Q3) — phase 1's line,
-  applied together with this plan; `hm-putter.json` identical modulo the HM path. The scratch `opencode models` delta
+  applied together with this plan (written before phase 1 was applied; since then `bashrc` is byte-identical — see
+  the result line below); `hm-putter.json` identical modulo the HM path. The scratch `opencode models` delta
   is exactly the added lines, nothing removed (the catalog's rotating `opencode/*-free` lines vary by fetch — phase
   1's note — so the deployed file is listed twice and the stable list is used). A5 — anything outside the HM paths is
   named in the ledger, not waved through. The two `opencode run` probes answer — or, if the scratch env cannot load
@@ -2046,8 +2071,13 @@ cloud only — the same `*` rule denies it), `CLAUDE.md`.
   from here on, the real pass shape.
 
 #### 7. Review
-- [ ] Stage `PLAN.md`; `reviewer` subagent on `git -C ~/.omni-nix diff --cached`.
+- [x] Stage `PLAN.md`; `reviewer` subagent on `git -C ~/.omni-nix diff --cached`.
 - verify: no blocking finding; anything raised is fixed and the gates re-run.
+  — 2026-12-22: passed — the reviewer (read-only) on the staged diff found no blocking finding; its three
+  non-blocking notes are fixed (the docs table's intro says which wordings were recorded and which are the gateway
+  source's own strings; the `nemotron-3.5-super-vl` row notes NVIDIA's own name for the model; this file's two
+  pre-build sentences now say phase 1 was applied) and gate 1–4 ran again after the doc edit: `all checks passed!`,
+  toplevel rebuilt, `check.sh` → PASS. Pass-shaped grep `gw-[0-9a-f]{8,}` on the staged diff → `0`.
 
 ## Tests / verification
 
@@ -2120,9 +2150,13 @@ Nothing is switched and no gateway is left running; `omni-apply` and the long-ru
 - [x] Answer Q1–Q4 (or take the recommendations) and approve the section.
   — 2026-12-22: answered and approved — Q1 env, Q2 default/agents unchanged, Q3 DeepSeek skipped, Q4 builder-made
   secrets; phase 1's `omni-apply` was run before this build.
-- [ ] `omni-apply` — brings this plan (phase 1, `b96e616`, was applied 2026-12-22 before the build).
-- [ ] New shell (the export lives in `programs.bash.initExtra`): `echo "${GATEWAY_KEY:+set}"` → `set`;
+- [x] `omni-apply` — brings this plan (phase 1, `b96e616`, was applied 2026-12-22 before the build).
+  — 2026-12-22: run by the user on `df6d22c`; `/run/current-system` = `/tmp/opencode/gw-plan/result`
+  (`vvhkhb2yrqm…`, the build after the reviewer's doc fixes); the live `opencode.json` has both providers and all
+  seven rows; the default model is still `zai-gateway/glm-5.4`.
+- [x] New shell (the export lives in `programs.bash.initExtra`): `echo "${GATEWAY_KEY:+set}"` → `set`;
   `opencode models | grep -E '^gateway(-anthropic)?/'` → the table's rows.
+  — 2026-12-22: both hold on the live system (checked by the builder; seven rows).
 - [ ] Start the gateway in a terminal of its own and leave it open — from an interactive bash, so the keys are
   exported there:
   `cd ~/github/ngeran/llm-gateway && GATEWAY_ADMIN_TOKEN="$(cat ~/.config/secrets/llm_gateway_admin_token)" ./target/debug/llm-gateway config.toml`
@@ -2137,4 +2171,8 @@ Nothing is switched and no gateway is left running; `omni-apply` and the long-ru
 - [ ] Rollback if wanted: `sudo nixos-rebuild switch --rollback` (both phases' Nix); the gateway config from
   `/tmp/opencode/gw-plan/config.toml.orig`.
 - [ ] Commit this plan's files.
+  — 2026-12-22: `df6d22c LLM Gateway` holds the build (module, docs, ledger as of step 6). Staged on top of it,
+  uncommitted: this ledger's closing lines and the reviewer's two doc fixes (`PLAN.md`,
+  `configs/opencode/CONFIGURATION.md`) — the system was applied from that index, so the live docs already have
+  them.
 - [ ] Move both gateway sections to `docs/plan-archive.md` when A7 (and phase 1's A8) is ticked.
