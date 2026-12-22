@@ -1659,8 +1659,11 @@ calls) needs the real gateway and a minted pass: user-side (A8).
 
 # PLAN — OpenCode → the local `llm-gateway`, phase 2: Z.ai, Nemotron, DeepSeek V4.1 (`nixos-btw`)
 
-Status: **planned** (2026-12-22) — nothing built yet. The builder waits for approval and for the four decisions in
-"Risks / open questions" (Q1–Q4; each has a recommendation, and the steps are written for the recommendations).
+Status: **building** (2026-12-22) — approved by the user on 2026-12-22: Q1 the environment (`api_key_env`), Q2 the
+default model and the agents unchanged, Q3 DeepSeek skipped (every "Q3 only" line is out of this build), Q4 the
+builder creates the two local secrets. `omni-apply` ran for phase 1 before the build (HEAD `af3b25e`, clean tree —
+the revert point), so the checks compare against a live system that already has `providers.gateway`; see the dated
+note under "Background".
 Date: 2026-12-22
 Session scope: the user asked "Opencode uses the llm-gateway to connect to Z.ai and the local llm, also explore the
 possibility for opencode to use the llm gateway for DeepSeek V4.1 and Nemotron. How we can make it happen, test it
@@ -1696,6 +1699,12 @@ paid key exists. The default model, the agents and the direct providers are what
 - Live state: `/run/current-system` predates `b96e616` (phase 1), so the deployed `opencode.json` has no `gateway`
   provider and no shell exports `GATEWAY_KEY` yet. This plan's checks compare against the live system, as phase 1's
   did — the diffs below therefore show both phases together.
+  — 2026-12-22, build session: `omni-apply` has run. The live `opencode.json` (`dfibdn0k…-home-manager-files`) has
+  phase 1's `gateway` provider (`local-qwen`, `smart`); `~/.config/secrets/llm_gateway_key` did not exist yet, so
+  `GATEWAY_KEY` is still empty in a new shell until step 2. Consequences for the checks: the closure diff against
+  `/run/current-system` is this plan's alone, `bashrc` is unchanged, and A4 is read as "the deployed file plus the
+  three Nemotron rows in `providers.gateway.models` plus `providers["gateway-anthropic"]`" — step 5's compare deletes
+  exactly those. The 18080 debug instance is pid 96831 today; still left alone.
 - The guide does not apply here as written: it listens on 8081 (everything else — `config.example.toml`, the gateway
   README, `opencode.nix`, phase 1 — says 8090), it edits `~/.config/opencode/opencode.json` by hand in the legacy
   V1 shape (the file is a read-only HM symlink and the repo uses V2), and it keeps its three secrets in `~/gw-test`
@@ -1757,22 +1766,28 @@ except DeepSeek's is the direct provider's number — same wire.
 
 ## Acceptance criteria
 
-- [ ] A1 The gateway's live `config.toml` starts on `127.0.0.1:8090` with the real Strata id, Strata on 8080, the
+- [x] A1 The gateway's live `config.toml` starts on `127.0.0.1:8090` with the real Strata id, Strata on 8080, the
   nicknames of the table, `smart` = Strata then Z.ai `glm-5.4`, and `api_key_env` on `zai`, `zai_anthropic`, `nvidia`
   (and `deepseek` with Q3). Its startup log has no `env var ZAI_API_KEY is not set` / `NVIDIA_NIM_API_KEY is not set`
   line.
-- [ ] A2 The pass and the admin token exist under `~/.config/secrets/`, mode 600, and appear in neither the ledger, a
+- [x] A2 The pass and the admin token exist under `~/.config/secrets/`, mode 600, and appear in neither the ledger, a
   commit nor a chat; only the pass hash is in `config.toml`.
-- [ ] A3 Wire: against a temporary instance, `GET /v1/models` lists exactly the OpenAI-door rows and — with
+- [x] A3 Wire: against a temporary instance, `GET /v1/models` lists exactly the OpenAI-door rows and — with
   `anthropic-version` — the Anthropic-door ones; every new nickname answers a one-line prompt with the upstream's
   `model` name; a streamed answer and a tool call cross both doors intact; `smart` is answered by `glm-5.4` when its
   Strata target is unreachable; `/admin/providers` reports `zai` as `env`.
-- [ ] A4 The generated `opencode.json` differs from the deployed one by `providers.gateway` (phase 1's block plus the
+- [x] A4 The generated `opencode.json` differs from the deployed one by `providers.gateway` (phase 1's block plus the
   Nemotron rows, plus DeepSeek with Q3) and by `providers["gateway-anthropic"]` only.
+  — 2026-12-22: passed — `jq -S .` of the deployed file equals `jq -S 'del(<the three Nemotron rows>,
+  .providers["gateway-anthropic"])'` of the generated one, before and after step 6; phase 1's block was already
+  applied, so the delta is this plan's rows alone.
 - [ ] A5 Gate 1–5: `all checks passed!`, toplevel built to `/tmp/opencode/gw-plan/result`, closure diff = the HM paths
   only, reviewer without a blocking finding; no key-shaped string in the staged diff.
-- [ ] A6 `CONFIGURATION.md` names the new secret files, both providers, the nickname table and the troubleshooting
+- [x] A6 `CONFIGURATION.md` names the new secret files, both providers, the nickname table and the troubleshooting
   rows.
+  — 2026-12-22: passed — §2 rows `llm_gateway_key` and `llm_gateway_admin_token`; §4 bullets `gateway` and
+  `gateway-anthropic` carrying every nickname of the table with its limits, and the gateway table with step 3's
+  exact wordings.
 - [ ] A7 (after `omni-apply`, user) phase 1's A8 plus `gateway-anthropic/glm-5.4`: listed, a prompt answered, a tool
   run.
 
@@ -1806,15 +1821,17 @@ cloud only — the same `*` rule denies it), `CLAUDE.md`.
 ## Steps
 
 #### 0. Revert point and the binary
-- [ ] `mkdir -p /tmp/opencode/gw-plan && cp ~/github/ngeran/llm-gateway/config.toml
+- [x] `mkdir -p /tmp/opencode/gw-plan && cp ~/github/ngeran/llm-gateway/config.toml
   /tmp/opencode/gw-plan/config.toml.orig`; in the gateway repo `nix shell nixpkgs#cargo nixpkgs#gcc --command cargo
   build --locked` (a rebuild — no source changes in this plan).
 - verify: `cmp` of the live file and the copy is silent; build exit 0; `ss -ltn | grep -c ':8090 '` → `0`;
   `echo "${ZAI_API_KEY:+set} ${NVIDIA_NIM_API_KEY:+set}"` → `set set` in the builder's shell (the temporary
   instances inherit them).
+  — 2026-12-22: passed — copy identical (`cmp` silent); `cargo build --locked` finished in 0.07 s (exit 0, binary
+  unchanged, 15:36:52); nothing on 8090; both keys set in the builder's shell.
 
 #### 1. The gateway's live `config.toml`
-- [ ] Edit, in this order:
+- [x] Edit, in this order:
   - `listen = "127.0.0.1:8090"` (was `0.0.0.0:8080`: Strata's port, and the LAN).
   - `[providers.strata] base_url = "http://127.0.0.1:8080/v1"` and `[providers.strata_anthropic] base_url =
     "http://127.0.0.1:8080"` (both were `:8000`).
@@ -1865,9 +1882,16 @@ cloud only — the same `*` rule denies it), `CLAUDE.md`.
     `[dashboard]` — stays as it is.
 - verify: step 3's temporary start prints `gateway listening on 127.0.0.1:8090` and no `… is not set` line for the
   two keys (A1); both `GET /v1/models` lists match the table (A3).
+  — 2026-12-22: edited, with two corrections to this plan on the way. (1) A nickname with dots must be quoted in
+  TOML: `[[models.nemotron-3.5-lightning]]` is read as nested keys and refused at startup (`error: bad config:
+  TOML parse error at line 87 … invalid type: map, expected a sequence`); now `[[models."nemotron-3.5-lightning"]]`,
+  `"nemotron-3.5-super-vl"`, `"glm-5.4"`, `"glm-5.3-flash"`. (2) The live file already gave `smart` three targets
+  (Strata, `zai` → `glm-5.3`, OpenRouter Claude) — the Background above was wrong on that point; the new
+  `zai` → `glm-5.4` target went in as the second hop, the older two stay after it. Left as found: `claude-local-gw`
+  still names `Qwen4-35B-A3B` (a `claude-*` alias, out of scope). Verified by step 3.
 
 #### 2. The pass and the admin token (Q4)
-- [ ] In the gateway repo — neither value is echoed:
+- [x] In the gateway repo — neither value is echoed:
   ```bash
   OUT=$(./target/debug/llm-gateway new-key)
   KEY=$(printf '%s\n' "$OUT" | grep -o 'gw-[0-9a-f]\{64\}'); HASH=$(printf '%s\n' "$OUT" | sed -n 's/^ *hash = "\(.*\)"$/\1/p')
@@ -1881,9 +1905,12 @@ cloud only — the same `*` rule denies it), `CLAUDE.md`.
   `grep -c 'PASTE_ANOTHER' ~/github/ngeran/llm-gateway/config.toml` → `0`; `git -C ~/github/ngeran/llm-gateway
   status --porcelain` names neither `config.toml` (ignored) nor a new file; `git -C ~/.omni-nix diff --cached | grep -c
   'gw-[A-Za-z0-9]'` → `0` (re-checked at step 7).
+  — 2026-12-22: passed (`mint.sh`) — pass 67 bytes, admin token 33 bytes (32 + newline; `$(cat …)` strips it), both
+  mode 600, neither printed; placeholders left 0; the gateway repo's status names neither `config.toml` nor a new
+  file; 0 key-shaped strings in the omni-nix staged diff.
 
 #### 3. Wire tests against a temporary instance
-- [ ] Start one from the builder's shell, test, stop it by pid:
+- [x] Start one from the builder's shell, test, stop it by pid:
   ```bash
   cd ~/github/ngeran/llm-gateway
   GATEWAY_ADMIN_TOKEN="$(cat ~/.config/secrets/llm_gateway_admin_token)" ./target/debug/llm-gateway config.toml \
@@ -1930,9 +1957,26 @@ cloud only — the same `*` rule denies it), `CLAUDE.md`.
   listens there); `smart` must be answered by `glm-5.4`. Stop it the same way.
 - verify: A3 holds; `ss -ltn | grep -cE ':(8090|18090) '` → `0`; each log ends with the shutdown line; outputs kept
   under `/tmp/opencode/gw-plan/`.
+  — 2026-12-22: PASS (`wire.sh`, output `wire.out`). Startup: no "is not set" line for `ZAI_API_KEY` /
+  `NVIDIA_NIM_API_KEY`, listening on 127.0.0.1:8090. `GET /v1/models`: OpenAI door = `local-qwen`,
+  `nemotron-3.5-lightning`, `nemotron-3.5-super-vl`, `nemotron-3-ultra`, `smart`; Anthropic door =
+  `claude-haiku-gw`, `claude-local-gw`, `claude-sonnet-gw`, `glm-5.3-flash`, `glm-5.4`. One prompt each:
+  `local-qwen` and `smart` → `qwen4-35b-a3b-ud-q4_k_xl`; `nemotron-3.5-lightning` →
+  `nvidia/nemotron-3.5-lightning-30b-a3b`; `nemotron-3.5-super-vl` → answered "ok", the upstream reports its
+  model as `private/nvidia/nemotron-3.5-super-120b-a12b`; `nemotron-3-ultra` → `nvidia/nemotron-3-ultra-550b-a55b`;
+  `glm-5.4` and `glm-5.3-flash` → their own names (Z.ai's Anthropic door takes the gateway's default Bearer
+  auth). Stream: 31 `data:` lines, ends with `[DONE]`. Tools: OpenAI door → `tool_calls` `get_weather`
+  `{"city":"Paris"}`; Anthropic door → one `tool_use` block, `stop_reason` `tool_use`. `/admin/providers`: `zai`,
+  `zai_anthropic`, `nvidia` = `env`; the Strata and OpenRouter providers = `none`. `/dashboard` 200. Deliberate
+  mistakes: wrong admin token → 401 `{"error":{"message":"wrong admin token","type":"gateway_error"}}`;
+  `glm-5.4` on `/v1/chat/completions` → 400 `model 'glm-5.4' has no provider that speaks the openai format`; no
+  pass → 401 `missing API key (Authorization: Bearer ... or x-api-key)`. Fallback (scratch copy on 18090, Strata →
+  `127.0.0.1:18099`): `smart` answered by `glm-5.4`, log `WARN … strata unreachable: error sending request (for
+  url http://127.0.0.1:18099/v1/chat/completions), trying next target`. Both instances stopped by pid (exit 0,
+  shutdown line); nothing left on 8090/18090; the 18080 instance untouched.
 
 #### 4. `modules/apps/opencode.nix`
-- [ ] In `providers.gateway.models`, after `smart`: the three Nemotron rows (and `deepseek-v4.1-flash` with Q3), each
+- [x] In `providers.gateway.models`, after `smart`: the three Nemotron rows (and `deepseek-v4.1-flash` with Q3), each
   `capabilities.tools = true` with the table's limits and a name ending in "(via llm-gateway)"; one sentence more in
   the banner comment: the list is the gateway's `config.toml`, OpenAI door only. After `}; # providers.gateway` a new
   `gateway-anthropic` block copied from `zai-gateway`: `package = "@opencode/ai/providers/anthropic"`, `name =
@@ -1944,9 +1988,13 @@ cloud only — the same `*` rule denies it), `CLAUDE.md`.
 - verify: `git -C ~/.omni-nix add modules/apps/opencode.nix`; `nix flake check --override-input velocity
   "git+file:///home/nikos/.config/quickshell?dirty=1"` ends with `all checks passed!`; `git -C ~/.omni-nix diff
   --cached --stat` lists only that file.
+  — 2026-12-22: passed — `modules/apps/opencode.nix` staged (64 insertions, 1 deletion; `git diff --cached --stat`
+  names only it): the three Nemotron rows after `smart`, the banner sentence, the `gateway-anthropic` block after
+  `}; # providers.gateway` (no `authorization` header); `nix flake check …` → `all checks passed!`. Q3 skipped → no
+  DeepSeek row and no fourth export line.
 
 #### 5. Build, closure diff, the generated config, the scratch model lists
-- [ ] Build the toplevel to `/tmp/opencode/gw-plan/result`; closure diff against `/run/current-system` (phase 1 is
+- [x] Build the toplevel to `/tmp/opencode/gw-plan/result`; closure diff against `/run/current-system` (phase 1 is
   not applied, so the diff is both phases: the names of phase 1's step 3, plus `hm_CONFIGURATION.md` after step 6);
   compare the generated `opencode.json` with the deployed one; list the models of both files in the scratch env
   (a `check.sh` under `/tmp/opencode/gw-plan/`, adapted from the phase-1 one: `del(.providers.gateway,
@@ -1965,15 +2013,37 @@ cloud only — the same `*` rule denies it), `CLAUDE.md`.
   named in the ledger, not waved through. The two `opencode run` probes answer — or, if the scratch env cannot load
   the plugin or the `{file:…}` references, the message is recorded and A7 covers OpenCode-level runs after
   `omni-apply`.
+  — 2026-12-22: passed — result `fhrmy2x1…-nixos-system-nixos-btw-26.11.20261217.d33083e`; closure diff 8 added / 8
+  removed, the same derivation names (`etc`, `hm-putter.json`, `hm_opencodeopencode.json`, `home-manager-files`,
+  `home-manager-generation`, the toplevel, `system-units`, `unit-home-manager-nikos.service`) — HM paths only; A4
+  identical, both providers carry the table's fields and limits; `bashrc` byte-identical to the live one (the user
+  applied phase 1 before this build, so the `GATEWAY_KEY` line is already there — the diff is this plan's alone);
+  `hm-putter.json` identical modulo the HM path; scratch `opencode models --standalone` 23 → 28 lines, the delta
+  exactly the five new ones (`check.sh` → PASS; its first run's two FAILs were harness bugs, fixed: jq `keys` sorts
+  `-` before `.`, and a `cp` of the 444 store file made a 444 copy that the next `cp` could not overwrite). Probes
+  on a temporary 8090 instance: `opencode run --standalone -m gateway/smart "Reply with exactly: ok"` → `ok` (log
+  `finished key=opencode model=smart provider=strata … status=200 streamed=true fallbacks=0`), the same on
+  `gateway-anthropic/glm-5.4` → `ok` (`provider=zai_anthropic … status=200 streamed=true`); instance stopped by pid.
+  Seen in that log only: a second `finished` line per request with `error=Some("connection closed before the answer
+  finished")` — OpenCode closes the stream itself once it has the answer (a row in §4's table; the gateway repo is
+  untouched).
 
 #### 6. `configs/opencode/CONFIGURATION.md`
-- [ ] §2: a row for `llm_gateway_admin_token` (and `deepseek_key` with Q3) after the `llm_gateway_key` one. §4: the
+- [x] §2: a row for `llm_gateway_admin_token` (and `deepseek_key` with Q3) after the `llm_gateway_key` one. §4: the
   `gateway` bullet rewritten — OpenAI door, the nicknames, the limits, the wire status after step 3 — and a
   `gateway-anthropic` bullet after it; a short "gateway: what you see → what it means" table at the end of §4 with
   the exact messages recorded in step 3.
 - verify: `git -C ~/.omni-nix add configs/opencode/CONFIGURATION.md`; `nix flake check` → `all checks passed!`; build
   again to the same `result`; closure diff as in step 5 plus `hm_CONFIGURATION.md`; A4 and the scratch delta still
   hold.
+  — 2026-12-22: passed — §2: the `llm_gateway_key` row names both providers now, a `llm_gateway_admin_token` row
+  follows it; §4: the `gateway` bullet rewritten (OpenAI door, start command, nicknames with limits, TOML quoting,
+  wire status), a `gateway-anthropic` bullet after it, and the "what you see → what it means" table at the end of §4
+  (step 3's wordings plus the double `finished` line seen at step 5). `nix flake check` → `all checks passed!`;
+  rebuilt to `c4wqk1sz…`; closure diff 9 added / 9 removed — step 5's names plus `hm_CONFIGURATION.md`; A4 identical
+  and the scratch delta exactly the five lines (`check.sh` → PASS). One harness correction on the way: the pass
+  grep was `gw-[A-Za-z0-9]`, which also hits `gw-plan` (this plan's own scratch paths) — it is `gw-[0-9a-f]{8,}`
+  from here on, the real pass shape.
 
 #### 7. Review
 - [ ] Stage `PLAN.md`; `reviewer` subagent on `git -C ~/.omni-nix diff --cached`.
@@ -2047,8 +2117,10 @@ Nothing is switched and no gateway is left running; `omni-apply` and the long-ru
 - A velocity-side failure in the gate is not from this plan.
 
 ## After the plan (user)
-- [ ] Answer Q1–Q4 (or take the recommendations) and approve the section.
-- [ ] `omni-apply` — brings phase 1 (`b96e616`) and this plan.
+- [x] Answer Q1–Q4 (or take the recommendations) and approve the section.
+  — 2026-12-22: answered and approved — Q1 env, Q2 default/agents unchanged, Q3 DeepSeek skipped, Q4 builder-made
+  secrets; phase 1's `omni-apply` was run before this build.
+- [ ] `omni-apply` — brings this plan (phase 1, `b96e616`, was applied 2026-12-22 before the build).
 - [ ] New shell (the export lives in `programs.bash.initExtra`): `echo "${GATEWAY_KEY:+set}"` → `set`;
   `opencode models | grep -E '^gateway(-anthropic)?/'` → the table's rows.
 - [ ] Start the gateway in a terminal of its own and leave it open — from an interactive bash, so the keys are
@@ -2059,7 +2131,8 @@ Nothing is switched and no gateway is left running; `omni-apply` and the long-ru
   Providers tab, `zai` shows `env`.
 - [ ] A7: `/models` → `gateway/smart`, a prompt and a tool; `gateway-anthropic/glm-5.4`, a prompt and a tool; both
   show up in the dashboard.
-- [ ] With Q3: a key and credit at platform.deepseek.com, `(umask 077; cat > ~/.config/secrets/deepseek_key)`,
+- [ ] (not applicable — Q3 was skipped on 2026-12-22; left for a later DeepSeek plan) With Q3: a key and credit at
+  platform.deepseek.com, `(umask 077; cat > ~/.config/secrets/deepseek_key)`,
   paste, Enter, Ctrl-D; a new shell; restart the gateway (it reads its environment at startup).
 - [ ] Rollback if wanted: `sudo nixos-rebuild switch --rollback` (both phases' Nix); the gateway config from
   `/tmp/opencode/gw-plan/config.toml.orig`.

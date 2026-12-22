@@ -369,7 +369,9 @@ in
         # pass into ~/.config/secrets/llm_gateway_key (initExtra above
         # exports it as GATEWAY_KEY — a non-catalog var name, like
         # NVIDIA_NIM_API_KEY). Until the file exists the models stay listed
-        # but cannot authenticate.
+        # but cannot authenticate. OpenAI door only: a nickname the gateway
+        # serves just on its Anthropic door belongs in `gateway-anthropic`
+        # below.
         gateway = {
           package = "@opencode/ai/providers/openai-compatible";
           name = "llm-gateway (local)";
@@ -394,8 +396,69 @@ in
               limit.context = 131072;
               limit.output = 16384;
             };
+            # Nemotron through NVIDIA NIM, behind the gateway: the same wire
+            # and limits as the direct nvidia-nemotron provider below (NVIDIA
+            # logs free-tier prompts and answers there too). Each name is a
+            # nickname of the gateway's config.toml, not NVIDIA's model id.
+            "nemotron-3.5-lightning" = {
+              name = "Nemotron 3.5 Lightning (via llm-gateway)";
+              capabilities.tools = true;
+              limit.context = 262144;
+              limit.output = 32768;
+            };
+            "nemotron-3.5-super-vl" = {
+              name = "Nemotron 3.5 Super VL (via llm-gateway)";
+              capabilities.tools = true;
+              limit.context = 1048576;
+              limit.output = 8192;
+            };
+            "nemotron-3-ultra" = {
+              name = "Nemotron 3 Ultra (via llm-gateway)";
+              capabilities.tools = true;
+              limit.context = 1000000;
+              limit.output = 32768;
+            };
           }; # models
         }; # providers.gateway
+
+        # ── llm-gateway, Anthropic door ─────────────────────────────────────
+        # The same gateway and visitor pass as `gateway` above, through the
+        # door that speaks Anthropic's /v1/messages. A nickname is served
+        # only through a door whose format one of its providers speaks, so
+        # Z.ai's GLM models sit here: the gateway adds the Z.ai key upstream
+        # and passes every anthropic-* header through unchanged — the 1M
+        # context opt-in below reaches Z.ai exactly as it does on
+        # `zai-gateway` further down, the model IDs are the same plain ones
+        # (no "[1m]" suffix; see the note there). The gateway reads the pass
+        # from the SDK's x-api-key and never forwards it.
+        gateway-anthropic = {
+          package = "@opencode/ai/providers/anthropic";
+          name = "llm-gateway (local, Anthropic door)";
+          settings = {
+            # "/v1" included: the Anthropic provider appends only "/messages".
+            baseURL = "http://127.0.0.1:8090/v1";
+            apiKey = "{env:GATEWAY_KEY}";
+          };
+          headers = {
+            anthropic-beta = "context-1m-2025-08-07";
+          };
+          models = {
+            # Same limits as zai-gateway's glm-5.4: published 1M context,
+            # 128K output.
+            "glm-5.4" = {
+              name = "GLM 5.4 (via llm-gateway)";
+              capabilities.tools = true;
+              limit.context = 1000000;
+              limit.output = 131072;
+            };
+            "glm-5.3-flash" = {
+              name = "GLM 5.3 Flash (via llm-gateway)";
+              capabilities.tools = true;
+              limit.context = 1000000;
+              limit.output = 65536;
+            };
+          }; # models
+        }; # providers.gateway-anthropic
 
         # ── z.ai coding plan via the Anthropic-compatible gateway ──────────
         # Same endpoint Claude Code uses (essentials.nix → configure-claude),
