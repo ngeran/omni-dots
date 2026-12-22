@@ -9,9 +9,9 @@
   "vectorcraft": {
     "displayName": "VectorCraft",
     "repo": "storytold/vectorcraft",
-    "version": "0.26.0",
-    "url": "https://github.com/storytold/vectorcraft/releases/download/v0.26.0/vectorcraft-0.26.0-linux-x86_64.AppImage",
-    "hash": "sha256-kar6p41Xpb9p0kmYHmuyqzwOR5b+J4lFaUqyzfZJxVg="
+    "version": "0.27.0",
+    "url": "https://github.com/storytold/vectorcraft/releases/download/v0.27.0/vectorcraft-0.27.0-linux-x86_64.AppImage",
+    "hash": "sha256-H5nN5jWGRkmxZkAFke9amK8WF6h5ZmtahfNZsJD8XyU="
   },
   "pdfcraft": {
     "displayName": "PdfCraft",

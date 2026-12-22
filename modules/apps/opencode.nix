@@ -137,12 +137,16 @@ in
     #    startup and only lives in the process env. Dedicated var name on
     #    purpose — ANTHROPIC_AUTH_TOKEN is deliberately NOT exported (Claude
     #    Code's settings.json is its sole source; see essentials.nix →
-    #    configure-claude).
+    #    configure-claude). The nvidia_key and llm_gateway_key lines follow
+    #    the same pattern (NVIDIA_NIM_API_KEY for nvidia-nemotron, GATEWAY_KEY
+    #    for providers.gateway), each guarded by its file.
     programs.bash.initExtra = ''
       [ -f "$HOME/.config/secrets/zai_key" ] && \
         export ZAI_API_KEY="$(tr -d '\n\r ' < "$HOME/.config/secrets/zai_key")"
       [ -f "$HOME/.config/secrets/nvidia_key" ] && \
         export NVIDIA_NIM_API_KEY="$(tr -d '\n\r ' < "$HOME/.config/secrets/nvidia_key")"
+      [ -f "$HOME/.config/secrets/llm_gateway_key" ] && \
+        export GATEWAY_KEY="$(tr -d '\n\r ' < "$HOME/.config/secrets/llm_gateway_key")"
     '';
 
     # 3. Config — deployed as a SINGLE FILE so ~/.config/opencode/ stays a
@@ -351,6 +355,47 @@ in
             };
           }; # models
         }; # providers.ollama
+
+        # ── llm-gateway: the user's local proxy ────────────────────────────
+        # ~/github/ngeran/llm-gateway (its own repo) puts the local Strata
+        # instance and the cloud providers behind one OpenAI-compatible /v1
+        # on 127.0.0.1:8090 (8080 is Strata's) and maps nicknames to real
+        # models. The model IDs below are those NICKNAMES, declared by hand:
+        # keep them in step with the gateway's config.toml — a renamed
+        # nickname misses here until this module follows.
+        #
+        # Auth is a visitor pass (gw-…) minted with `llm-gateway new-key`:
+        # its hash goes under [[keys]] in the gateway's config.toml, the
+        # pass into ~/.config/secrets/llm_gateway_key (initExtra above
+        # exports it as GATEWAY_KEY — a non-catalog var name, like
+        # NVIDIA_NIM_API_KEY). Until the file exists the models stay listed
+        # but cannot authenticate.
+        gateway = {
+          package = "@opencode/ai/providers/openai-compatible";
+          name = "llm-gateway (local)";
+          settings = {
+            baseURL = "http://127.0.0.1:8090/v1";
+            apiKey = "{env:GATEWAY_KEY}";
+          };
+          models = {
+            # The local Strata Qwen on its own.
+            "local-qwen" = {
+              name = "Local Qwen (via llm-gateway)";
+              capabilities.tools = true;
+              limit.context = 131072;
+              limit.output = 16384;
+            };
+            # The gateway's fallback chain — which real models it tries is
+            # its config.toml's business. Context = the chain's smallest
+            # (Strata's 128K); output = the local Strata declaration's cap.
+            "smart" = {
+              name = "Smart (via llm-gateway)";
+              capabilities.tools = true;
+              limit.context = 131072;
+              limit.output = 16384;
+            };
+          }; # models
+        }; # providers.gateway
 
         # ── z.ai coding plan via the Anthropic-compatible gateway ──────────
         # Same endpoint Claude Code uses (essentials.nix → configure-claude),
