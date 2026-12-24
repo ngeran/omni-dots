@@ -76,7 +76,7 @@
     # github:<owner>/<repo>/ prefix in comments here — artcraft-upgrade.sh
     # requires an exact single match in flake.nix to rewrite the tag safely.
     rust-anything = {
-      url = "github:erkamyaman/rust-anything/v6.3.0";
+      url = "github:erkamyaman/rust-anything/v6.4.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

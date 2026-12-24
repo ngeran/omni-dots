@@ -36,7 +36,7 @@ after the wipe:
 
 | Back up | From | Why |
 |---|---|---|
-| **Secrets** | `~/.config/secrets/` → `zai_key` | The Claude/z.ai gateway reads this (the `configure-claude` activation script writes `~/.claude/settings.json` from it). **Copy to a USB stick / password manager.** Without it the gateway won't authenticate. |
+| **Secrets** | the whole `~/.config/secrets/` directory (as `secrets/` on the stick) | `zai_key` is the one `configure-claude` needs (it writes `~/.claude/settings.json` from it); the others (`nvidia_key`, `context7_key`, `llm_gateway_key`, …) are exported at shell startup or read by hand. **Copy to a USB stick / password manager** — never into a repo. Without `zai_key` Claude Code won't authenticate. |
 | **SSH keys** | `~/.ssh/` (private key `id_github`, `config`, `known_hosts`) | Needed to `git clone` your **private** repos on the new box. (Or `ssh-keygen` a new key + add the pubkey to GitHub.) |
 | **The two repo dirs** (optional but easiest) | `~/.omni-nix/` and `~/.config/quickshell/` | Copy to USB too → lets you restore **without** network during install. GitHub stays as the fallback. |
 | Personal/untracked | `~/` project work, `~/.config/chromium`, shell history, GPG keys | Your call. (Mind the old `~/.config/chromium` leak — never commit browser profiles.) |
@@ -122,10 +122,12 @@ imports before `nixos-install` — e.g. `common-cpu-amd`→`common-cpu-intel`. N
 Log in as `nikos`. Then:
 
 ```bash
-# 1. Restore secrets (the activation script reads these to write ~/.claude/settings.json):
+# 1. Restore secrets — the whole directory (zai_key is what the configure-claude
+#    activation script turns into ~/.claude/settings.json; the rest is exported
+#    at shell startup or read by hand):
 mkdir -p ~/.config/secrets
-cp /run/media/usb/zai_key ~/.config/secrets/
-chmod 600 ~/.config/secrets/*
+cp -r /run/media/usb/secrets/. ~/.config/secrets/
+find ~/.config/secrets -type f -exec chmod 600 {} +
 
 # 2. Restore SSH keys (or ssh-keygen + add new pubkey to GitHub):
 cp -r /run/media/usb/.ssh ~/.ssh && chmod 700 ~/.ssh && chmod 600 ~/.ssh/*

@@ -53,6 +53,10 @@ the table above, because each carries the check that stood in for it:
 - [ ] From the 2026-12-22 key rotation (the phase 2 section's note under A2): revoke the old Z.ai and NVIDIA keys
   at their consoles; start the gateway and OpenCode from shells opened after the rotation; delete that session's
   transcript and its `.out` file.
+- [ ] In the gateway's live `config.toml` (gitignored, its own repo) three entries are still placeholders or stale,
+  left as found on 2026-12-23: the `claude-code` key (`hash = "PASTE_HASH_HERE"`, which no pass matches),
+  `claude-local-gw` (still `Qwen4-35B-A3B`, not Strata's real id `qwen4-35b-a3b-ud-q4_k_xl`), and the `openrouter`
+  provider (`api_key_env = "OPENROUTER_API_KEY"` — no such variable is exported and no secret file exists).
 
 ---
 
@@ -1458,4 +1462,121 @@ Theme-engine proof (`/tmp/opencode/gtk3-black/engine-proof.mjs`, scratch) for A1
   committed.
   — 2026-12-20 09:30: both committed — `omni-nix` `8e7255f Black Mode` (on `7094083`), velocity `efa06b3
   Theme Sync`; both trees clean. (Ledger lines timed 09:30 and later are newer than both.)
+- [ ] Move this section to `docs/plan-archive.md` when done.
+
+---
+
+# PLAN — `llm-gateway` as a supervised user unit, started at login (`nixos-btw`)
+
+Status: **planned, not built** (2026-12-23) — written in the build session on the owner's "we
+also need to autostart it when the computer starts". Decided with the owner: at login, not at
+boot (nothing uses the gateway before a login and its keys are the user's), and the cargo
+release binary (the flake declares the unit; it does not build the gateway). To be executed in a
+fresh build session. `omni-apply` and the commit are the user's.
+
+## Goal
+
+After a login the gateway is up on `127.0.0.1:8090` — supervised, restarted when it dies, started
+and stopped with `systemctl --user` — so the `gateway*` models work with no hand-started
+terminal.
+
+## Inputs / outputs and an example
+
+- In: `~/github/ngeran/llm-gateway/target/release/llm-gateway` and its live `config.toml` (both
+  outside this flake); three files under `~/.config/secrets/`.
+- Out: `home/llm-gateway.nix` — one user unit and one store-path start script that holds paths
+  only.
+- Example: `systemctl --user status llm-gateway` → `active (running)` right after a login;
+  `systemctl --user kill -s KILL llm-gateway` → `active` again within 10 s.
+
+## Acceptance criteria
+
+- [ ] A1 `home/llm-gateway.nix`, imported in `home/default.nix`, declares
+  `systemd.user.services.llm-gateway` with `WorkingDirectory` = the gateway repo (its
+  `vault_path` and `routes_path` are relative), `Restart = "on-failure"`, `RestartSec = 3`,
+  `TimeoutStopSec = 20` (the gateway drains in-flight answers and never forces a quit itself)
+  and `Install.WantedBy = [ "default.target" ]` — the repo's existing pattern (the polkit agent
+  in `home/quickshell.nix`, `wallpaper-engine`).
+- [ ] A2 `ExecStart` is a Nix-store script (`pkgs.writeShellApplication`, the pattern of
+  `home/hypridle.nix`'s gate) that reads `zai_key` → `ZAI_API_KEY`, `nvidia_key` →
+  `NVIDIA_NIM_API_KEY` and `llm_gateway_admin_token` → `GATEWAY_ADMIN_TOKEN` — each guarded by
+  its file, stripped like the `programs.bash.initExtra` exports — and `exec`s the release binary
+  with `config.toml`. It holds paths only: no key-shaped string in the store file, no secret on
+  a command line.
+- [ ] A3 Missing binary or config (a `cargo clean`, a moved repo) → one clear journal line and a
+  clean exit, no restart loop; a crashed gateway → restarted after 3 s.
+- [ ] A4 Builder-side proof with the built script and nothing else on 8090: `/healthz` is 200; a
+  prompt on `gateway/smart` is answered (the scratch harness of 2026-12-23); stopped after; no
+  listener or process left.
+- [ ] A5 `nix flake check` → `all checks passed!`; the toplevel builds; the closure diff is the
+  new script + Home-Manager plumbing + the changed docs, nothing else.
+- [ ] A6 `configs/opencode/CONFIGURATION.md`: the start command is the unit's (`systemctl --user
+  start|status|restart llm-gateway`, `journalctl --user -u llm-gateway`); §2 says the admin token
+  is read by the unit; the troubleshooting row "every call connection refused" points at the
+  unit. `CLAUDE.md`'s file map and gateway bullet match. `PLAN.md`'s carried item "Start the
+  gateway…" is closed or reworded.
+- [ ] A7 (after `omni-apply`, user) `systemctl --user is-enabled llm-gateway` → `enabled`,
+  `is-active` → `active`; `systemctl --user cat llm-gateway` shows paths only; the kill/restart
+  example holds; after a re-login the unit is up with no terminal; in a new shell
+  `opencode models | grep '^gateway/'` lists the seven rows and a prompt on `gateway/smart` is
+  answered; `journalctl --user -u llm-gateway -n 20` (masked) ends with `gateway listening on
+  127.0.0.1:8090`.
+
+## Files to touch
+
+- `home/llm-gateway.nix` (new) — the unit and the start script.
+- `home/default.nix` — one import.
+- `configs/opencode/CONFIGURATION.md` — §2 token row, §4 start line, two troubleshooting rows.
+- `CLAUDE.md` — the `home/` siblings list, the file-map row, the gateway bullet.
+- `PLAN.md` — the carried item; this ledger.
+
+## Conventions
+
+- Follows `home/hypridle.nix` (a supervised daemon with a `writeShellApplication` in front) and
+  `home/quickshell.nix` (`default.target`).
+- Secrets: paths in the store, values only in the process environment (`CLAUDE.md`, "Secrets
+  pattern").
+- Gate after each step, by path: `git add` → `nix flake check` (velocity override) → toplevel
+  build → closure diff → reviewer. `home/artcraft/versions.json`, `flake.nix` and `flake.lock`
+  are staged by someone else: never stage them, never commit them.
+
+## Steps
+
+#### 1. Unit + start script
+- [ ] Write `home/llm-gateway.nix`, import it in `home/default.nix`.
+- verify: gate (stage the two files by path → `all checks passed!` → toplevel builds); the unit
+  file from the built tree passes `systemd-analyze --user verify`; `ExecStart` is a store path;
+  the script has 0 matches for `(gw-|sk-|nvapi-)[A-Za-z0-9_-]{12,}|[0-9a-f]{32}`.
+
+#### 2. Run the built script directly
+- [ ] With nothing else on 8090: start the store-path script, probe, stop it.
+- verify: A4.
+
+#### 3. Docs
+- [ ] `CONFIGURATION.md`, `CLAUDE.md`, the carried item.
+- verify: A6; the gate again (A5).
+
+#### 4. Review
+- [ ] Reviewer on `git diff --cached`; fix, re-run the gate.
+- verify: no blocking finding.
+
+## Out of scope
+
+- Building the gateway in Nix (a flake input + a Rust build), lingering / start at boot, a
+  system service, the vault (off by design: no master key), gateway code.
+
+## Risks
+
+- Two gateways never share 8090: while the unit runs, the old hand command exits with "port in
+  use" — the docs say so.
+- A `cargo clean` or a half-finished rebuild leaves the unit without a binary: A3's clear line,
+  then `cargo build --release --locked` and `systemctl --user start llm-gateway`.
+- A stop waits at most 20 s for answers still streaming, then kills: an answer longer than that
+  is cut at stop time. Shorter stops are not worth a hung unit.
+
+## After the plan (user)
+
+- [ ] `omni-apply`.
+- [ ] A7's checks, in a new shell.
+- [ ] Commit this plan's files (by path).
 - [ ] Move this section to `docs/plan-archive.md` when done.
