@@ -418,6 +418,20 @@ in
               limit.context = 1000000;
               limit.output = 32768;
             };
+            # OpenRouter through the gateway: its key sits in the gateway's own
+            # encrypted vault, so nothing here names it.
+            "or-free" = {
+              name = "OpenRouter Free (via llm-gateway)";
+              capabilities.tools = true;
+              limit.context = 200000;
+              limit.output = 16384;
+            };
+            "or-sonnet" = {
+              name = "Claude Sonnet 5 on OpenRouter (via llm-gateway)";
+              capabilities.tools = true;
+              limit.context = 1000000;
+              limit.output = 64000;
+            };
           }; # models
         }; # providers.gateway
 
@@ -456,6 +470,14 @@ in
               capabilities.tools = true;
               limit.context = 1000000;
               limit.output = 65536;
+            };
+            # The same OpenRouter model through OpenRouter's Anthropic-compatible
+            # door (the gateway's second OpenRouter provider).
+            "claude-or-sonnet" = {
+              name = "Claude Sonnet 5 on OpenRouter (via llm-gateway, Anthropic door)";
+              capabilities.tools = true;
+              limit.context = 1000000;
+              limit.output = 64000;
             };
           }; # models
         }; # providers.gateway-anthropic
