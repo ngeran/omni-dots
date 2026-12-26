@@ -13,6 +13,7 @@
     ./hypridle.nix              # ★ idle daemon as a supervised systemd user unit
     ./llm-gateway.nix           # ★ llm-gateway as a supervised systemd user unit (up from boot)
     ./chromium.nix              # ★ browser with keyring + NVDEC + native-Wayland flags
+    ./strata.nix                # ★ Strata launcher wrapper + launch-preset access (programs.strata)
     ./stylix.nix
     ./git.nix
     ./dotfiles.nix
@@ -37,33 +38,15 @@
   home.username = "nikos";
   home.homeDirectory = "/home/nikos";
 
-  # ── Strata LLM engine (user-installed, outside Nix) ─────────────────────────
-  # Strata is installed by its own installer under ~/.local/share/strata (not
-  # the Nix store), so no package pulls it in and `strata update` stays
-  # user-managed across rebuilds. Its bundled CUDA runtime (`libcudart.so.13`)
-  # loads `libcuda.so.1` by name at runtime, which on NixOS lives only under
-  # `/run/opengl-driver/lib` (not on nix-ld's search path). Wrap the binary
-  # instead of putting ~/.local/share/strata/bin on home.sessionPath:
-  # - home.sessionPath sits ahead of the HM profile and would shadow a wrapper;
-  # - scoping LD_LIBRARY_PATH to this wrapper avoids shadowing driver libs for
-  #   every other app in the session.
-  home.packages = [
-    (pkgs.writeShellApplication {
-      name = "strata";
-      text = ''
-        bin="${config.home.homeDirectory}/.local/share/strata/bin/strata"
-        if [ ! -x "$bin" ]; then
-          echo "strata: not installed at $bin" >&2
-          exit 127
-        fi
-        case ":''${LD_LIBRARY_PATH:-}:" in
-          *:/run/opengl-driver/lib:*) ;;
-          *) export LD_LIBRARY_PATH="/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
-        esac
-        exec "$bin" "$@"
-      '';
-    })
-  ];
+  # Strata (user-installed LLM engine): the launcher wrapper and the access
+  # rule for its launch presets live in home/strata.nix.
+  programs.strata = {
+    enable = true;
+    # Every interface, so other devices on the LAN can use it. Anything but
+    # loopback brings the API key (~/.config/secrets/strata_api_key) and the
+    # open firewall port with it. Delete this line to go back to 127.0.0.1.
+    host = "0.0.0.0";
+  };
 
   # Enable the standalone `home-manager` CLI so you can run `home-manager switch`
   # directly. The flake still owns activation via nixos-rebuild (omni-apply).

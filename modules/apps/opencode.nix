@@ -137,9 +137,14 @@ in
     #    startup and only lives in the process env. Dedicated var name on
     #    purpose — ANTHROPIC_AUTH_TOKEN is deliberately NOT exported (Claude
     #    Code's settings.json is its sole source; see essentials.nix →
-    #    configure-claude). The nvidia_key and llm_gateway_key lines follow
-    #    the same pattern (NVIDIA_NIM_API_KEY for nvidia-nemotron, GATEWAY_KEY
-    #    for providers.gateway), each guarded by its file.
+    #    configure-claude). The nvidia_key, llm_gateway_key and strata_api_key
+    #    lines follow the same pattern (NVIDIA_NIM_API_KEY for nvidia-nemotron,
+    #    GATEWAY_KEY for providers.gateway, LOCAL_STRATA_API_KEY for the
+    #    unmanaged providers.strata), each guarded by its file. strata_api_key
+    #    is written by home/strata.nix (applyStrataAccess) once Strata binds
+    #    more than loopback, so it does not exist before that. The name stays
+    #    outside STRATA_* on purpose: that namespace is Strata's own (its
+    #    server reads STRATA_API_KEY).
     programs.bash.initExtra = ''
       [ -f "$HOME/.config/secrets/zai_key" ] && \
         export ZAI_API_KEY="$(tr -d '\n\r ' < "$HOME/.config/secrets/zai_key")"
@@ -147,6 +152,8 @@ in
         export NVIDIA_NIM_API_KEY="$(tr -d '\n\r ' < "$HOME/.config/secrets/nvidia_key")"
       [ -f "$HOME/.config/secrets/llm_gateway_key" ] && \
         export GATEWAY_KEY="$(tr -d '\n\r ' < "$HOME/.config/secrets/llm_gateway_key")"
+      [ -f "$HOME/.config/secrets/strata_api_key" ] && \
+        export LOCAL_STRATA_API_KEY="$(tr -d '\n\r ' < "$HOME/.config/secrets/strata_api_key")"
     '';
 
     # 3. Config — deployed as a SINGLE FILE so ~/.config/opencode/ stays a
