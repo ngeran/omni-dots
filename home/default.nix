@@ -39,14 +39,12 @@
   home.homeDirectory = "/home/nikos";
 
   # Strata (user-installed LLM engine): the launcher wrapper and the access
-  # rule for its launch presets live in home/strata.nix.
-  programs.strata = {
-    enable = true;
-    # Every interface, so other devices on the LAN can use it. Anything but
-    # loopback brings the API key (~/.config/secrets/strata_api_key) and the
-    # open firewall port with it. Delete this line to go back to 127.0.0.1.
-    host = "0.0.0.0";
-  };
+  # rule for its launch presets live in home/strata.nix. It stays on loopback
+  # (127.0.0.1:8080): llm-gateway is the only door onto the LAN
+  # (home/llm-gateway.nix) and every app or device uses a gateway pass. A
+  # wider `host` is possible — it brings the API key and the open port with it,
+  # and removing it again makes the next switch drop the key and close 8080.
+  programs.strata.enable = true;
 
   # Enable the standalone `home-manager` CLI so you can run `home-manager switch`
   # directly. The flake still owns activation via nixos-rebuild (omni-apply).

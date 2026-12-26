@@ -4,6 +4,9 @@ let
   # Strata's address is a Home Manager setting (programs.strata,
   # home/strata.nix); the firewall is its one system-level consequence.
   strata = config.home-manager.users.nikos.programs.strata;
+  # llm-gateway's client door — the same number as `listen` in its config.toml
+  # (~/github/ngeran/llm-gateway); change both together.
+  gatewayPort = 24681;
 in
 
 {
@@ -58,17 +61,23 @@ in
   services.velocityVnc.enable = true;
 
   # =========================================================================
-  # Strata — the firewall port follows the home setting
+  # Local LLM traffic: llm-gateway is the LAN door, Strata stays on loopback
   # =========================================================================
   # Strata (the user-installed local LLM engine) binds 127.0.0.1:8080 until
   # programs.strata.host in home/strata.nix names a wider address. That is a
   # Home Manager option, so this is the one place a system module reads a home
-  # option. exposed, port and openFirewall come from constants in
-  # home/default.nix and nothing in home/strata.nix reads the firewall, so the
-  # read cannot loop. While Strata is exposed an API key is mandatory
-  # (home/strata.nix writes it into every launch preset); the port closes
-  # again as soon as host is 127.0.0.1.
-  networking.firewall.allowedTCPPorts = lib.optionals (strata.exposed && strata.openFirewall) [ strata.port ];
+  # option. exposed, port and openFirewall come from option defaults in
+  # home/strata.nix (home/default.nix sets only `enable`) and nothing there
+  # reads the firewall, so the read cannot loop.
+  #
+  # llm-gateway (home/llm-gateway.nix) is the only door onto the LAN: it alone
+  # holds Strata's key, and every app or device uses a visitor pass. Its client
+  # port is opened here. The address it listens on is its own config.toml's
+  # business (~/github/ngeran/llm-gateway); its dashboard and admin routes
+  # stay on loopback (admin_listen, 127.0.0.1:8081) and are not opened.
+  networking.firewall.allowedTCPPorts =
+    [ gatewayPort ]
+    ++ lib.optionals (strata.exposed && strata.openFirewall) [ strata.port ];
 
   # =========================================================================
   # ArtCraft creative suite (photocraft / vectorcraft / pdfcraft)

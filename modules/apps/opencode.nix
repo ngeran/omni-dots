@@ -366,8 +366,10 @@ in
         # ── llm-gateway: the user's local proxy ────────────────────────────
         # ~/github/ngeran/llm-gateway (its own repo) puts the local Strata
         # instance and the cloud providers behind one OpenAI-compatible /v1
-        # on 127.0.0.1:24681 (8080 is Strata's) and maps nicknames to real
-        # models. The model IDs below are those NICKNAMES, declared by hand:
+        # on port 24681 (8080 is Strata's) and maps nicknames to real
+        # models. LAN-facing since 2026-12-26: the port is opened in
+        # hosts/desktop/default.nix. The model IDs below are those NICKNAMES,
+        # declared by hand:
         # keep them in step with the gateway's config.toml — a renamed
         # nickname misses here until this module follows.
         #
@@ -387,12 +389,39 @@ in
             apiKey = "{env:GATEWAY_KEY}";
           };
           models = {
-            # The local Strata Qwen on its own.
+            # The local Strata Qwen on its own, with what the direct Strata
+            # provider declared: images and reasoning in, and a fast (no
+            # thinking) / deep (thinking) pair. The gateway rewrites only the
+            # `model` field and passes the body on untouched, so the variant
+            # bodies reach Strata as they are (same pattern as the `review`
+            # variant on the free DeepSeek model further down).
             "local-qwen" = {
               name = "Local Qwen (via llm-gateway)";
-              capabilities.tools = true;
+              capabilities = {
+                tools = true;
+                input = [ "text" "image" ];
+                reasoning.supported = true;
+              };
               limit.context = 131072;
               limit.output = 16384;
+              variants = [
+                {
+                  id = "fast";
+                  body = {
+                    chat_template_kwargs = {
+                      enable_thinking = false;
+                    };
+                  };
+                }
+                {
+                  id = "deep";
+                  body = {
+                    chat_template_kwargs = {
+                      enable_thinking = true;
+                    };
+                  };
+                }
+              ];
             };
             # The gateway's fallback chain — which real models it tries is
             # its config.toml's business. Context = the chain's smallest

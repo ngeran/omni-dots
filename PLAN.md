@@ -47,7 +47,7 @@ the table above, because each carries the check that stood in for it:
   `127.0.0.1:8080` — not running on 2026-12-23, when `smart` fell through to Z.ai `glm-5.4` (cloud credits).
 - [ ] Eyes: in the TUI, `/models` → `gateway/smart`, a prompt and a tool. Done on 2026-12-23 in the CLI form
   only (`opencode run`).
-- [ ] Eyes: dashboard `http://127.0.0.1:24681/dashboard` (token = `cat ~/.config/secrets/llm_gateway_admin_token`),
+- [ ] Eyes: dashboard `http://127.0.0.1:8081/dashboard` (the gateway's `admin_listen` since 2026-12-26) (token = `cat ~/.config/secrets/llm_gateway_admin_token`),
   Providers tab — `zai` shows `env`. The API (`/admin/providers`) said `env` for `zai`, `zai_anthropic` and `nvidia`
   on 2026-12-23.
 - [ ] From the 2026-12-22 key rotation (the phase 2 section's note under A2): revoke the old Z.ai and NVIDIA keys
@@ -1584,5 +1584,168 @@ terminal.
 
 - [ ] `omni-apply`.
 - [ ] A7's checks, in a new shell.
+- [ ] Commit this plan's files (by path).
+- [ ] Move this section to `docs/plan-archive.md` when done.
+
+---
+
+# PLAN — Strata behind llm-gateway: a pass per app, OpenCode fixed, XAOS on the LAN
+
+Status: **built, verified and reviewed — awaiting the user's commit and `omni-apply`** (2026-12-26). Follows the `programs.strata`
+plan of the same day: Strata was exposed on `0.0.0.0:8080` with one shared key (`dc73c98`). XAOS is an
+app on another device of the LAN. The user chose to put everything local behind llm-gateway, where
+each app gets its own visitor pass.
+
+## Goal
+
+- OpenCode reaches the local model again. Its direct `strata` provider sends the placeholder
+  `strata-local` while Strata enforces a key — every request is a `401`.
+- XAOS gets its own key: a gateway visitor pass named `xaos`, limited to the local nicknames.
+- Strata returns to `127.0.0.1`; the gateway is the only door to it. Port 8080 closes, the gateway's
+  24681 opens on the LAN, and its dashboard and `/admin/*` stay on loopback.
+- Keys with an expiry date: **not possible today.** Neither Strata `0.1.78` nor llm-gateway has one
+  (verified in both sources: no expiry, no issue or revoke command). It belongs in the gateway repo
+  as its own feature.
+
+## Inputs / outputs and an example
+
+- In: `~/.config/secrets/strata_api_key` (made by the previous plan); the gateway's `config.toml`
+  and vault; `llm-gateway new-key` and `vault-add` (the verb comes first — otherwise the binary
+  starts a server).
+- Out: a `[[keys]]` entry named `xaos` in the gateway's config; `~/.config/secrets/llm_gateway_key_xaos`
+  (the pass, mode 0600); Strata's key in the gateway vault for `strata` and `strata_anthropic`; the
+  gateway on `0.0.0.0:24681` with `admin_listen = "127.0.0.1:8081"`; the flake opens 24681 and sets
+  `programs.strata` back to its default.
+- Example, from the XAOS device (`10.0.0.31` is this machine's DHCP address today):
+
+  ```
+  $ curl -s -o /dev/null -w '%{http_code}\n' http://10.0.0.31:24681/v1/models
+  401
+  $ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $XAOS_PASS" http://10.0.0.31:24681/v1/models
+  200
+  $ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $XAOS_PASS" -H 'Content-Type: application/json' \
+      -d '{"model":"glm-5.4","messages":[{"role":"user","content":"hi"}]}' http://10.0.0.31:24681/v1/chat/completions
+  403    # {"error":{"message":"this key may not use that model","type":"gateway_error"}}
+  ```
+
+## Acceptance criteria
+
+- [x] A1 OpenCode answers on `strata/qwen4-35b-a3b-ud-q4_k_xl` and on `gateway/local-qwen#fast`
+  (a real `opencode run`).
+- [x] A2 The gateway listens on `0.0.0.0:24681` and `127.0.0.1:8081` only; `/dashboard` is `404` on
+  24681 and served on 8081.
+- [x] A3 No pass → `401`; the `xaos` pass → `200` on the local nicknames, `403` (`this key may not
+  use that model`) on a model outside its list;
+  the `opencode` pass keeps working.
+- [x] A4 `vault-list` shows a key for `strata` and for `strata_anthropic`; `local-qwen` through the
+  gateway answers while Strata still enforces its key.
+- [x] A5 The `xaos` pass exists only in `~/.config/secrets/llm_gateway_key_xaos` (0600) — never in a
+  tracked file, a log or the chat.
+- [x] A6 The gate passes; `networking.firewall.allowedTCPPorts` is `[ 22 24681 ]`; `programs.strata`
+  is back to `host "127.0.0.1"`, `exposed false`; no key-shaped string is staged.
+- [x] A7 The docs give the new addresses and the dashboard URL `http://127.0.0.1:8081/dashboard`.
+
+## Files to touch
+
+| File | Change |
+|---|---|
+| `PLAN.md` | This section; open items 46 / 50 / 58 as the facts change |
+| `hosts/desktop/default.nix` | A section that opens 24681/tcp |
+| `home/default.nix` | `programs.strata` back to `enable = true` only (the `host` line goes) |
+| `modules/apps/opencode.nix` | `gateway.local-qwen` gets image input, reasoning, `fast`/`deep` variants |
+| `configs/opencode/CONFIGURATION.md` | Line 41 (`apiKey`), 82–85 (the LAN door, the dashboard), 96–99 (Strata on loopback) |
+| `CLAUDE.md` | The `strata.nix` bullet and the file-map row: loopback again, the gateway is the LAN door |
+
+Outside the flake, untracked, by hand: `~/.config/opencode/opencode.jsonc`, the gateway's
+`config.toml` and `vault.json`, `~/.config/secrets/llm_gateway_key_xaos`, and one backup each for
+the two config files under `~/.config/secrets/`.
+
+## Conventions
+
+- The gate after every flake step, as in the previous plan: `git add` → `nix flake check` →
+  `nix build` → closure diff → reviewer.
+- Banner-comment sections in `hosts/desktop/default.nix`; the firewall option is
+  `networking.firewall.allowedTCPPorts` (as `modules/ssh.nix` and the Strata section use it).
+- Model definition syntax: the `variants` block of `modules/apps/opencode.nix` (lines 610–630) and
+  the existing `local-qwen` entry.
+- Secrets stay under `~/.config/secrets/` (0600), never on a command line, never in the chat.
+  Backups of unmanaged files go there too (`llm-gateway-config.toml.bak-20261226-0954` is the
+  user's own precedent).
+- `configs/opencode/CONFIGURATION.md` is edited under `configs/` (it is deployed per file);
+  `CLAUDE.md` keeps the file map and the Secrets-pattern paragraph true.
+
+## Steps
+
+- [x] S0 — OpenCode's direct provider (unmanaged file, by hand). Backup
+  `~/.config/opencode/opencode.jsonc` to `~/.config/secrets/opencode.jsonc.bak-20261226` (0600);
+  line 9 `"apiKey": "strata-local"` → `"apiKey": "{env:LOCAL_STRATA_API_KEY}"`. The flake exports
+  the variable from `strata_api_key`; on loopback Strata accepts any key, so the same line stays
+  right once Strata is back on `127.0.0.1`.
+  - verify: `LOCAL_STRATA_API_KEY="$(tr -d '\n\r ' < ~/.config/secrets/strata_api_key)" opencode run --standalone -m strata/qwen4-35b-a3b-ud-q4_k_xl "Reply with exactly: OK"`
+    answers (today: `401`).
+- [x] S1 — Strata's key into the gateway vault (cwd `~/github/ngeran/llm-gateway`;
+  `GATEWAY_MASTER_KEY_FILE=/home/nikos/.config/secrets/llm-gateway-master.key`):
+  `vault-list`; `tr -d '\n\r ' < ~/.config/secrets/strata_api_key | llm-gateway vault-add strata config.toml`;
+  the same for `strata_anthropic`; `vault-list` again.
+  - verify: with the `opencode` pass, a chat completion on `local-qwen` answers `200` (today `401`
+    from Strata); `vault-list` shows both providers.
+- [x] S2 — The gateway on the LAN (`config.toml`, untracked). Backup to
+  `~/.config/secrets/llm-gateway-config.toml.bak-20261226` (0600). `listen = "0.0.0.0:24681"`,
+  `admin_listen = "127.0.0.1:8081"`, the stale "no key needed" comment fixed, and a new
+  `[[keys]]` entry: `name = "xaos"`, the hash from `llm-gateway new-key` (captured, never echoed),
+  `models = ["local-qwen", "claude-local-gw"]`, `requests_per_minute = 60`. The pass goes to
+  `~/.config/secrets/llm_gateway_key_xaos` (0600). Then `systemctl --user restart llm-gateway`.
+  - verify (A2, A3, A5): `systemctl --user is-active llm-gateway`; `ss -ltn` shows `0.0.0.0:24681`
+    and `127.0.0.1:8081` only; no pass → `401`; the `xaos` pass → `200` on `/v1/models` and on a
+    one-token chat on `local-qwen`, `403` on `glm-5.4`; the `opencode` pass unchanged;
+    `http://10.0.0.31:24681/dashboard` → `404`, `http://127.0.0.1:8081/dashboard` → served;
+    `stat -c '%a' ~/.config/secrets/llm_gateway_key_xaos` → `600`.
+- [x] S3 — The flake's door moves. `hosts/desktop/default.nix`: a banner section opens 24681/tcp
+  (the gateway's own listen address is its `config.toml`'s business; its dashboard stays on
+  loopback). `home/default.nix`: the `host` line and its comment go.
+  - verify: the gate; `nix eval` of `networking.firewall.allowedTCPPorts` → `[ 22 24681 ]` and of
+    `programs.strata` → host `"127.0.0.1"`, `exposed false`; the activation in the built
+    Home Manager generation calls `--access local`; the preset on disk is untouched until the
+    user's switch.
+- [x] S4 — `gateway/local-qwen` gets what the direct provider had (`modules/apps/opencode.nix`):
+  `capabilities.input = [ "text" "image" ]`, `capabilities.reasoning.supported = true`, and the
+  variants `fast` / `deep` (`body.chat_template_kwargs.enable_thinking` false / true).
+  - verify: the gate; `opencode run --standalone -m 'gateway/local-qwen#fast' "Reply with exactly: OK"`
+    answers.
+- [x] S5 — Docs: `configs/opencode/CONFIGURATION.md` and `CLAUDE.md` as listed above; `PLAN.md`
+  open item 50 (the dashboard URL).
+  - verify: the gate; `grep -n '24681\|8081' configs/opencode/CONFIGURATION.md CLAUDE.md PLAN.md`
+    shows the new addresses and nothing puts the dashboard on 24681.
+- [x] S6 — The reviewer on the whole staged diff, then the report.
+
+## Out of scope
+
+- Key expiry: a gateway feature, its own task in that repo.
+- HTTPS on the LAN door. The gateway's README recommends it before going beyond localhost; the home
+  LAN stays plain HTTP for v1.
+- The `local-only` template keeps the direct `strata` provider on purpose: its policy is
+  provider-level, and allowing `gateway` would let cloud nicknames into local-only projects.
+- The default model, the other gateway nicknames, llm-gateway's source code.
+
+## Risks
+
+- Plain HTTP on the LAN: the pass authenticates, it does not encrypt.
+- The gateway vault now holds Strata's key (encrypted with the master key; `vault.json` is 0600).
+- Between `omni-apply` and the Strata relaunch the server still enforces its key. Harmless: the
+  gateway has it in the vault and the direct provider gets it from the exported variable.
+- `10.0.0.31` is a DHCP address; if it changes, XAOS needs the new one.
+- The gateway refuses to start on a bad config (a taken port, a misspelled option): the restart
+  fails loudly and the backup restores in one copy.
+
+## After the plan (user)
+
+- [ ] `omni-apply` (closes 8080, opens 24681, the preset goes back to `local` without a key).
+- [ ] `strata launch --stop --preset qwen4 && strata launch --preset qwen4` — the running server
+  keeps its old address until then.
+- [ ] A new terminal; A1's checks.
+- [ ] Copy the pass from `~/.config/secrets/llm_gateway_key_xaos` to XAOS: base URL
+  `http://10.0.0.31:24681/v1` (OpenAI format), or `http://10.0.0.31:24681` with the nickname
+  `claude-local-gw` for a client that speaks Anthropic's `/v1/messages`.
+- [ ] A3 from the XAOS device itself.
 - [ ] Commit this plan's files (by path).
 - [ ] Move this section to `docs/plan-archive.md` when done.
