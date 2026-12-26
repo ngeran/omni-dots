@@ -2,9 +2,9 @@
   "photocraft": {
     "displayName": "PhotoCraft",
     "repo": "storytold/photocraft",
-    "version": "0.24.6-nightly.20261223.51386867024.1.g27daf5bb780c",
-    "url": "https://github.com/storytold/photocraft/releases/download/v0.24.6-nightly.20261223.51386867024.1.g27daf5bb780c/photocraft-0.24.6-nightly.20261223.51386867024.1.g27daf5bb780c-linux-x86_64.AppImage",
-    "hash": "sha256-gf3mVDaBYa7q/4SCkPRcP75xGlbYgn/U2tUozXUf0t0="
+    "version": "0.24.6-nightly.20261225.51728791796.1.g3d27be07e0fa",
+    "url": "https://github.com/storytold/photocraft/releases/download/v0.24.6-nightly.20261225.51728791796.1.g3d27be07e0fa/photocraft-0.24.6-nightly.20261225.51728791796.1.g3d27be07e0fa-linux-x86_64.AppImage",
+    "hash": "sha256-XMXVh14I5Yqi1gWarS9JtE3WmtNgVkbt01YuFcS69G4="
   },
   "vectorcraft": {
     "displayName": "VectorCraft",
@@ -16,9 +16,9 @@
   "pdfcraft": {
     "displayName": "PdfCraft",
     "repo": "storytold/pdfcraft",
-    "version": "0.23.2-nightly.20261224.51542198874.1.gbc286df3bfd4",
-    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261224.51542198874.1.gbc286df3bfd4/pdfcraft-0.23.2-nightly.20261224.51542198874.1.gbc286df3bfd4-linux-x86_64.AppImage",
-    "hash": "sha256-SRjRCiRbMc7l/N54jOvCzkCiaS/YFAd81tyXZbgw3ok="
+    "version": "0.23.2-nightly.20261225.51752527494.1.g5843caa8a976",
+    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261225.51752527494.1.g5843caa8a976/pdfcraft-0.23.2-nightly.20261225.51752527494.1.g5843caa8a976-linux-x86_64.AppImage",
+    "hash": "sha256-2Teo74o7vRoHMl08MwZ4HTdS2bozxkTpuHfr0q9bRb0="
   },
   "rust-anything": {
     "displayName": "rust-anything",

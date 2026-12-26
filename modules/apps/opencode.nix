@@ -359,7 +359,7 @@ in
         # ── llm-gateway: the user's local proxy ────────────────────────────
         # ~/github/ngeran/llm-gateway (its own repo) puts the local Strata
         # instance and the cloud providers behind one OpenAI-compatible /v1
-        # on 127.0.0.1:8090 (8080 is Strata's) and maps nicknames to real
+        # on 127.0.0.1:24681 (8080 is Strata's) and maps nicknames to real
         # models. The model IDs below are those NICKNAMES, declared by hand:
         # keep them in step with the gateway's config.toml — a renamed
         # nickname misses here until this module follows.
@@ -376,7 +376,7 @@ in
           package = "@opencode/ai/providers/openai-compatible";
           name = "llm-gateway (local)";
           settings = {
-            baseURL = "http://127.0.0.1:8090/v1";
+            baseURL = "http://127.0.0.1:24681/v1";
             apiKey = "{env:GATEWAY_KEY}";
           };
           models = {
@@ -436,7 +436,7 @@ in
           name = "llm-gateway (local, Anthropic door)";
           settings = {
             # "/v1" included: the Anthropic provider appends only "/messages".
-            baseURL = "http://127.0.0.1:8090/v1";
+            baseURL = "http://127.0.0.1:24681/v1";
             apiKey = "{env:GATEWAY_KEY}";
           };
           headers = {

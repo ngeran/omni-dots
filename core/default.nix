@@ -179,6 +179,9 @@
                         # browsers get in via the uaccess rule in modules/serial-access.nix
     ];
     # `tree` lives in home-manager (modules/apps/essentials.nix) — single source.
+    # Up from boot, before login: the user's units (llm-gateway among them) start
+    # with the machine and survive logout instead of waiting for a login.
+    linger = true;
   };
 
   # Essential System-Wide Packages

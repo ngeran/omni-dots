@@ -38,7 +38,7 @@ first). The wire from OpenCode through the gateway was verified that day against
 long-running gateway, the two eyes boxes and the rotation's remainder. The eyes boxes are bullets here, not rows of
 the table above, because each carries the check that stood in for it:
 
-- [ ] Start the gateway when its models are to be used, and leave it open. Nothing starts it by default. The
+- [x] Start the gateway when its models are to be used, and leave it open — done 2026-12-26 as a systemd user unit (`home/llm-gateway.nix`, lingering on, port 24681). The
   `gateway*` models stay listed while it is down, but a prompt on any of them retries for about 80–100 s and then
   fails with `ECONNREFUSED` (seen 2026-12-23, exit 1). From an interactive bash (the keys are exported there):
   `cd ~/github/ngeran/llm-gateway && GATEWAY_ADMIN_TOKEN="$(cat ~/.config/secrets/llm_gateway_admin_token)" ./target/debug/llm-gateway config.toml`
@@ -47,7 +47,7 @@ the table above, because each carries the check that stood in for it:
   `127.0.0.1:8080` — not running on 2026-12-23, when `smart` fell through to Z.ai `glm-5.4` (cloud credits).
 - [ ] Eyes: in the TUI, `/models` → `gateway/smart`, a prompt and a tool. Done on 2026-12-23 in the CLI form
   only (`opencode run`).
-- [ ] Eyes: dashboard `http://127.0.0.1:8090/dashboard` (token = `cat ~/.config/secrets/llm_gateway_admin_token`),
+- [ ] Eyes: dashboard `http://127.0.0.1:24681/dashboard` (token = `cat ~/.config/secrets/llm_gateway_admin_token`),
   Providers tab — `zai` shows `env`. The API (`/admin/providers`) said `env` for `zai`, `zai_anthropic` and `nvidia`
   on 2026-12-23.
 - [ ] From the 2026-12-22 key rotation (the phase 2 section's note under A2): revoke the old Z.ai and NVIDIA keys
@@ -1473,6 +1473,12 @@ also need to autostart it when the computer starts". Decided with the owner: at 
 boot (nothing uses the gateway before a login and its keys are the user's), and the cargo
 release binary (the flake declares the unit; it does not build the gateway). To be executed in a
 fresh build session. `omni-apply` and the commit are the user's.
+
+**Amended 2026-12-26.** This section is replaced by stage 3 of
+`/home/nikos/.opencode/plan/llm-gateway/PLAN-roadmap.md` (approved by the owner): the unit starts
+at boot (`users.users.nikos.linger = true`), and the wrapper names no provider and no key file —
+keys live in the gateway's vault and the only secret file it reads is the admin token. Build
+that stage, not this section; move this section to `docs/plan-archive.md` once it is applied.
 
 ## Goal
 
