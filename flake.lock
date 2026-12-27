@@ -367,16 +367,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1798047991,
-        "narHash": "sha256-gn/rgCfSlQlNB7422+ysX5qyxdOxOyh2SFvfGCvQ9MA=",
+        "lastModified": 1798320626,
+        "narHash": "sha256-Y1tGCfjR6TF4vP+/JESdZRtEt0PBgCGtfC7kKsB9HKk=",
         "owner": "erkamyaman",
         "repo": "rust-anything",
-        "rev": "fd46a0fc8378563295dc6b7ce59103c4155fb5c5",
+        "rev": "a4fd281ef4b6952a4d0eba665ef8a6a3c2edf72e",
         "type": "github"
       },
       "original": {
         "owner": "erkamyaman",
-        "ref": "v6.4.0",
+        "ref": "v6.4.1",
         "repo": "rust-anything",
         "type": "github"
       }

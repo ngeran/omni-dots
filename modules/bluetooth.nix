@@ -5,6 +5,16 @@
     enable = true;
     powerOnBoot = true;
     # (no `package` line — the module default IS pkgs.bluez)
+    # Stop BlueZ from auto-reconnecting bonded devices. A paired-and-trusted
+    # speaker that is powered off (Eris 3.5BT) triggers an endless AVDTP
+    # "Host is down (112)" retry loop every ~10s. Setting ReconnectAttempts=0
+    # disables the auto-reconnect attempts entirely; connect manually when you
+    # want to use the speaker. See /etc/bluetooth/main.conf.
+    settings = {
+      Policy = {
+        ReconnectAttempts = 0;
+      };
+    };
   };
 
   services.blueman.enable = true;
