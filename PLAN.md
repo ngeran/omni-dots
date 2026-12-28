@@ -22,7 +22,9 @@ Builder-side:
 - [ ] R2 Back-port into `templates/llm` what the qwen2.5 project gained on 2026-12-12: its `flake.nix`
   exports five variables (`HF_HOME` and `LLAMA_CPP_SRC` for `just export`, besides the template's
   three) and its justfile has `train` / `export` / `ollama-import`. A separate plan — decided
-  2026-12-28 during the Unsloth Studio inventory (the last section below).
+  2026-12-28 during the Unsloth Studio inventory (the last section below). Also for it: the
+  `#llm` shell has the same CA-bundle gap as Studio's venv (urllib fails on NixOS; requests is
+  fine) — `SSL_CERT_FILE` belongs in its shellHook (the last section, step 4).
 
 User-side (eyes):
 
@@ -1758,10 +1760,11 @@ the two config files under `~/.config/secrets/`.
 
 # PLAN — Unsloth Studio on NixOS, and the fine-tuning inventory (`nixos-btw`)
 
-Status: **built, verified and reviewed — awaiting the user's commit and `omni-apply`**
-(2026-12-28). Steps 1–3 done in the build session the same day: gates 2–5 passed on the staged
-tree (review: no blockers, four nits applied, gates re-run). Nothing on disk is removed and the
-installer has not been run — both are the user's.
+Status: **built and applied; fixed once after the first installer run — awaiting the second
+`omni-apply`, the installer re-run and the commit** (2026-12-28). Steps 1–3 done in the build
+session the same day (gates 2–5 passed; review: no blockers, four nits applied). The user's first
+installer run ended "limited: Unsloth optimized llama.cpp unavailable", exit 1 — the venv's Python
+had no CA bundle; step 4 fixes that (gates 2–5 passed again). Nothing on disk is removed.
 
 Date: 2026-12-28
 Session scope: the inventory (Background) → steps 1–3. The installer run is the user's.
@@ -1920,19 +1923,25 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
 
 - [x] A1 `home/unsloth.nix` is its own file, imported once and enabled in `home/default.nix`;
   `programs.unsloth-studio` is `lib.mkEnableOption` + `lib.mkIf`, like `programs.strata`.
-- [ ] A2 Before the install, `unsloth-studio` exits 127 with a hint naming `unsloth-studio-install`.
-  — 2026-12-28: the before-install half holds (exit 127, the two hint lines); the wrapper's
-  exports were read in the built script; the after-install half waits for the installer run.
+- [x] A2 Before the install, `unsloth-studio` exits 127 with a hint naming `unsloth-studio-install`.
   After it, the wrapper exports exactly what the venv needs on NixOS (`UNSLOTH_STUDIO_HOME`,
   `UNSLOTH_LLAMA_CPP_PATH`, `TRITON_LIBCUDA_PATH`, `LD_LIBRARY_PATH` with the driver and
-  `libstdc++`, `HF_TOKEN` when the secret exists and the variable is unset) and execs the venv's
-  `unsloth studio -p <port>`.
-- [ ] A3 `unsloth-studio gpu-check` runs `templates/llm/scripts/gpu_check.py` with the venv's Python
-  under that same env — six PASS lines on the user's machine.
+  `libstdc++`, `HF_TOKEN` when the secret exists and the variable is unset, `SSL_CERT_FILE` —
+  step 4) and execs the venv's `unsloth studio -p <port>`. — 2026-12-28: both halves hold — the
+  before-install one on the built script, the after-install one by an xtrace of the built launcher
+  against the installed venv (`exec …/unsloth_studio/bin/unsloth studio -p 8888 --help`, exit 0).
+- [x] A3 `unsloth-studio gpu-check` runs `templates/llm/scripts/gpu_check.py` with the venv's Python
+  under that same env — six PASS lines on the user's machine. — 2026-12-28, run by the builder on
+  the installed venv (the first installer run): six PASS in 21 s — torch 2.11.0+cu130 with sm_120
+  kernels, `libcuda.so.1` loads, RTX 5080 with 13.75 GiB free, bf16 8192² matmul at 111 TFLOPS,
+  Triton 3.6.0 JIT, torch.compile.
 - [ ] A4 `unsloth-studio-install` runs the official installer as the user (refuses root) with
   `UNSLOTH_STUDIO_HOME`, `UNSLOTH_LLAMA_CPP_PATH`, `UNSLOTH_SKIP_AUTOSTART=1`, `UV_HTTP_TIMEOUT=600`,
-  with no cmake or compiler on PATH; the rc files and `~/.local/share/applications` are untouched,
-  and nothing lands under `~/.unsloth`.
+  `SSL_CERT_FILE` (step 4), with no cmake or compiler on PATH; the rc files and
+  `~/.local/share/applications` are untouched, and nothing lands under `~/.unsloth`.
+  — 2026-12-28, the first run: the containment half holds (env-override mode, "no rc-file append",
+  no vendor `.desktop`, `~/.unsloth` absent, 6.8 GB inside the Studio home); it ended "limited",
+  exit 1, for the CA bundle — the re-run that finishes it is the user's.
 - [ ] A5 The app-menu entry "Unsloth Studio" opens ghostty on the wrapper and keeps the window open
   after it exits — the first click, before the install, shows the hint instead of flashing shut.
   — 2026-12-28: the built `Exec` names ghostty and the helper; the helper's exit-127 path prints
@@ -2039,6 +2048,27 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
     with the other `★` lines, and the `CLAUDE.md` sentence about cmake hedged. Gates 2–4 re-run
     on the final tree → `all checks passed!`, toplevel built, closure diff unchanged in
     substance (the four derivations + `gnumake`; nothing removed).
+- [x] 4 — After the first installer run (2026-12-28): the CA bundle. The run ended "limited:
+  Unsloth optimized llama.cpp unavailable", exit 1 — every urllib call of the venv's Python
+  failed with CERTIFICATE_VERIFY_FAILED (the prebuilt llama.cpp, whisper.cpp and audio.cpp were
+  skipped), while curl, uv and requests were fine: they find the bundle themselves. uv's
+  python-build-standalone looks for `/etc/ssl/cert.pem`, which NixOS has not, and neither NixOS
+  nor the shell sets `SSL_CERT_FILE` (proven: the same Python gets 200 with the variable).
+  Fix in `home/unsloth.nix`: `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` (kept when already
+  set) in both wrappers. Also `pkgs.bubblewrap` in the launcher's `runtimeInputs` — the installer
+  asked for it and the user chose to add it: Studio's agent sandboxes its tool calls with `bwrap`,
+  and its trust check accepts the store path (`sandbox_linux.py` 177-211: root-owned, `/nix/store`
+  sticky); it runs unprivileged here (user namespaces on). FFmpeg (torchcodec, video models): not
+  added — the user's choice. `CLAUDE.md` follows.
+  - verify: gate 2; gate 3; `grep -n SSL_CERT_FILE` on the built `unsloth-studio` and
+    `unsloth-studio-install` → one line each; `nix-store -qR result | grep -c bubblewrap` → 1;
+    `bash -x <built launcher> --help 2>&1 | grep -E '^\+ (export|exec)'` → among the exports
+    `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` and a PATH with `bubblewrap-0.13.1/bin`,
+    then `exec …/unsloth_studio/bin/unsloth studio -p 8888 --help`, exit 0; gate 4.
+  - Verified 2026-12-28: all of it. Against the running system the diff is the four rebuilt
+    derivations only — `bubblewrap-0.13.1` was already in the closure. The installer re-run that
+    proves the downloads is the user's (`unsloth-studio-install`, then
+    `unsloth-studio verify-install`).
 
 ## Tests / verification
 
@@ -2064,7 +2094,10 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
 - NixOS is not a distro the installer supports: its apt-get branch is skipped (fine) and astral's uv
   runs through nix-ld (on). The installer probes the NVIDIA libraries with whatever `python3` is
   on PATH (2719, 2809). If it picks the wrong wheel family, the escape hatches are
-  `UNSLOTH_NVIDIA_LIBRARY_PROBE=0` and `UNSLOTH_TORCH_INDEX_URL`.
+  `UNSLOTH_NVIDIA_LIBRARY_PROBE=0` and `UNSLOTH_TORCH_INDEX_URL`. — 2026-12-28, after the first
+  run: the probe was right (torch 2.11.0+cu130, sm_120 kernels); what NixOS did break was the venv
+  Python's CA bundle — step 4. The same gap applies to `urllib` in the `#llm` shell (requests and
+  certifi are unaffected): a line for R2, not this plan.
 - Triton JIT inside Studio's venv, against a uv Python with the Nix `cc` wrapper: the `#llm`
   project proved the same env on this GPU; `gpu-check` is the proof for Studio's venv.
 - The vendor launcher (`share/launch-studio.sh`) is bypassed. The wrapper sets the same variables
@@ -2085,10 +2118,16 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
 
 ## After the plan (user)
 
-- [ ] `omni-apply`.
+- [ ] `omni-apply` — again, for step 4 (the first switch, 2026-12-28, carried steps 1–3).
 - [ ] `unsloth-studio-install` — about 10 GB: astral's uv, Python 3.13, the CUDA torch wheels,
-  Unsloth. It ends without starting anything.
-- [ ] `unsloth-studio gpu-check` — six PASS lines (A3).
+  Unsloth. It ends without starting anything. — 2026-12-28, first run: venv, torch 2.11.0+cu130,
+  unsloth 2026.12.17 and 18/18 dependencies in place (6.8 GB); the prebuilt llama.cpp, whisper.cpp
+  and audio.cpp failed on the missing CA bundle (step 4). Re-run it after the switch — the wheels
+  come from Studio's own uv cache, only the engines download.
+- [ ] `unsloth-studio verify-install` — the installer's own check that the dependency install
+  completed; the "limited" line must be gone.
+- [ ] `unsloth-studio gpu-check` — six PASS lines (A3). Done 2026-12-28 by the builder on the
+  installed venv.
 - [ ] `unsloth-studio` → http://127.0.0.1:8888 → create the password. `HF_TOKEN` is passed from the
   secret; Settings → General is where a gated model would want it.
 - [ ] Day 1: Train → `unsloth/Qwen2.5-1.5B-Instruct` (downloaded once to `~/.cache/huggingface`,

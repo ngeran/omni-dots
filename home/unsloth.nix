@@ -12,7 +12,8 @@
 #
 #   1. the `unsloth-studio` launcher (`unsloth-studio` or `unsloth-studio
 #      gpu-check`) — the venv's `unsloth studio` behind the environment a
-#      NixOS box needs, see below;
+#      NixOS box needs (see below), plus bubblewrap for the sandbox around
+#      Studio's agent tool calls;
 #   2. `unsloth-studio-install` — the official installer, run by the user
 #      after the switch, with the variables that keep it inside its home;
 #   3. the app-menu entry (ghostty on the launcher).
@@ -26,7 +27,15 @@
 #     have → TRITON_LIBCUDA_PATH;
 #   - Triton compiles every kernel launcher at run time → a C compiler and
 #     make on PATH, scoped to the launcher (the rule of dev-tools.nix: no
-#     global toolchains).
+#     global toolchains);
+#   - the venv's Python is uv's (python-build-standalone): its OpenSSL looks
+#     for /etc/ssl/cert.pem, which NixOS does not have, and neither NixOS nor
+#     the shell sets SSL_CERT_FILE → SSL_CERT_FILE: the bundle that curl, uv
+#     and requests find by themselves (/etc/ssl/certs/ca-certificates.crt).
+#     Without it every urllib call fails with CERTIFICATE_VERIFY_FAILED: the
+#     first install here (2026-12-28) ended "limited: Unsloth optimized
+#     llama.cpp unavailable", exit 1 — the prebuilt engines are downloaded
+#     by that Python.
 #
 # The environment is scoped to the wrappers on purpose, not put into
 # home.sessionVariables / sessionPath: those apply to every app in the
@@ -94,6 +103,7 @@ let
       pkgs.coreutils
       pkgs.stdenv.cc # Triton's kernel launchers are compiled at run time
       pkgs.gnumake
+      pkgs.bubblewrap # the sandbox around Studio's agent tool calls
     ];
     # studio.conf is written by the installer at run time (below the user's
     # home), so it cannot be a build input; shellcheck's "not following"
@@ -129,6 +139,10 @@ let
         *:/run/opengl-driver/lib:*) ;;
         *) export LD_LIBRARY_PATH="${driverLibPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
       esac
+      # The CA bundle for the venv's Python (the header of this file): its
+      # OpenSSL finds none on NixOS, so urllib — Studio's own HTTP — would
+      # fail on every HTTPS request.
+      export SSL_CERT_FILE="''${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
       ${lib.optionalString (cfg.hfHome != null) ''
         export HF_HOME="${cfg.hfHome}"
       ''}
@@ -187,6 +201,12 @@ let
       export UNSLOTH_SKIP_AUTOSTART=1
       # The CUDA wheels are large (templates/llm/flake.nix sets the same).
       export UV_HTTP_TIMEOUT="600"
+      # The prebuilt engines (llama.cpp, whisper.cpp, audio.cpp) and the
+      # flash-attn wheel check are downloaded by the venv's own Python with
+      # urllib, which finds no CA bundle on NixOS (the launcher sets the same
+      # variable). Without it the install ends "limited: Unsloth optimized
+      # llama.cpp unavailable" and exits 1.
+      export SSL_CERT_FILE="''${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
 
       # cmake and a C compiler are deliberately NOT on this PATH: with cmake
       # the installer builds llama.cpp from source, which needs nvcc (not on
