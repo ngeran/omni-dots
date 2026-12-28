@@ -28,5 +28,6 @@
     ./git-delta.nix       # syntax-highlighted pagers — reviewing AI-written diffs
     ./docker-compose.nix  # one-command local AI stacks (compose-first evaluation)
     ./websocat.nix        # WebSocket/SSE debugging — LLM streaming endpoints
+    ./hf.nix              # Hugging Face Hub CLI — hf download into the HF cache (on INLAND)
   ];
 }

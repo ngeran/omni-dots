@@ -182,7 +182,10 @@ let
       # fail on every HTTPS request.
       export SSL_CERT_FILE="''${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
       ${lib.optionalString (cfg.hfHome != null) ''
-        export HF_HOME="${cfg.hfHome}"
+        # The Hugging Face cache (models, datasets): the fallback when the
+        # session has no HF_HOME. The session's own value (programming.nix)
+        # wins, so the two never disagree.
+        export HF_HOME="''${HF_HOME:-${cfg.hfHome}}"
       ''}
 
       # The Hugging Face token: only when the environment has none, and only
@@ -336,8 +339,9 @@ in
       type = lib.types.nullOr lib.types.str;
       default = null;
       description = ''
-        `HF_HOME` for Studio — where huggingface_hub keeps models and
-        datasets. null leaves it unset: Studio's default,
+        `HF_HOME` for Studio when the session has none — where huggingface_hub
+        keeps models and datasets. null leaves the variable alone: the session's
+        `HF_HOME` (modules/apps/programming.nix) when set, else Studio's default,
         `~/.cache/huggingface`.
       '';
     };

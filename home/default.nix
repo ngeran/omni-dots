@@ -53,6 +53,11 @@
   # nothing starts at boot.
   programs.unsloth-studio.enable = true;
 
+  # The HF cache on INLAND — the same path as HF_HOME in
+  # modules/apps/programming.nix. The launcher exports it only when the session
+  # has none, so Studio finds the models even before the next login.
+  programs.unsloth-studio.hfHome = "/mnt/INLAND-500GB/hugging_face";
+
   # Enable the standalone `home-manager` CLI so you can run `home-manager switch`
   # directly. The flake still owns activation via nixos-rebuild (omni-apply).
   programs.home-manager.enable = true;

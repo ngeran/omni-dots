@@ -9,7 +9,7 @@
 #
 # What remains here is genuinely cross-project:
 #   • programming fonts — used by every editor/terminal
-#   • dev-service env vars — Claude gateway key path
+#   • dev-service env vars — Claude gateway key path, the HF cache location
 #
 { config, pkgs, ... }:
 
@@ -34,6 +34,17 @@
     # Point Claude Code at the un-tracked key file (see essentials.nix →
     # configure-claude activation script). Env fallback path, never a literal.
     ANTHROPIC_AUTH_TOKEN_FILE = "$HOME/.config/secrets/zai_key";
+
+    # The Hugging Face cache — models, datasets, the xet chunk cache — on the
+    # big disk (225 G free there, 2026-12-28; `~/.cache/huggingface` was empty
+    # when this was set, so nothing moved). `hf download` (ai-tools/hf.nix),
+    # transformers and Unsloth Studio (whose launcher exports the same path
+    # as its fallback, home/unsloth.nix) all land here; a project shell that
+    # exports its own HF_HOME keeps its own. The directory is the user's
+    # (nikos:users 0755) and lives on a nofail mount: with INLAND unmounted a
+    # download would fail (or land on / — check findmnt). Applies at the next
+    # login, like every session variable.
+    HF_HOME = "/mnt/INLAND-500GB/hugging_face";
   };
 
   # Context7 (docs MCP, modules/apps/opencode.nix) raises its free-tier rate

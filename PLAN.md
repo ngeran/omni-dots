@@ -25,6 +25,13 @@ Builder-side:
   2026-12-28 during the Unsloth Studio inventory (the last section below). Also for it: the
   `#llm` shell has the same CA-bundle gap as Studio's venv (urllib fails on NixOS; requests is
   fine) — `SSL_CERT_FILE` belongs in its shellHook (the last section, step 4).
+- [ ] R3 One Hugging Face cache or two. `~/.cache/huggingface` is a symlink made 2026-11-28 to
+  `/mnt/INLAND-500GB/llm/cache/huggingface` — the llm-check workspace's cache, six models, 35 G;
+  found 2026-12-28 while building the `hf` plan (the last section below), after the inventory had
+  read the symlink as an empty directory. Since that plan `HF_HOME` is
+  `/mnt/INLAND-500GB/hugging_face` (new downloads), so the old models leave `hf`'s and Studio's
+  view at the next switch — fold the old cache into the new one, point `HF_HOME` at the old one,
+  or keep two: the user's call, then a plan.
 
 User-side (eyes):
 
@@ -2197,3 +2204,186 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
 - [ ] The app-menu entry "Unsloth Studio", once: a ghostty window, and it stays open after Ctrl-C.
 - [ ] Commit this plan's files (by path — `home/artcraft/versions.json` is not among them).
 - [ ] Move this section to `docs/plan-archive.md` when done; open item R2 stays in the ledger.
+
+---
+
+# PLAN — `hf` on PATH and the Hugging Face cache on INLAND (`nixos-btw`)
+
+Status: **built, verified and reviewed — awaiting the user's `omni-apply` and the commit**
+(2026-12-28). Steps 1–3 done in the session that wrote it; gates 2–5 passed on the staged tree
+(review: no blockers, two should-fix and two nits applied). The download of `Qwen/Qwen3-8B` was
+started the same day by the builder (see Tests), ahead of the switch.
+
+Date: 2026-12-28
+Session scope: the `hf` CLI, the cache location for the whole session, Studio on the same path.
+
+## Goal
+
+- `hf download <repo>` works from any new terminal with no `pip install` and no flags, and lands
+  on `/mnt/INLAND-500GB/hugging_face`.
+- One Hugging Face cache for everything that does not set its own `HF_HOME`: the `hf` CLI, Studio,
+  transformers/unsloth inside the `#llm` template shells.
+- The directory stays `nikos:users` `0755` — it is already (checked 2026-12-28); nothing on disk
+  is chowned or moved.
+
+## Inputs / outputs and an example
+
+- In: `hf download Qwen/Qwen3-8B`
+- Out: `/mnt/INLAND-500GB/hugging_face/hub/models--Qwen--Qwen3-8B/snapshots/<revision>/` (the
+  path is printed at the end); Studio's model picker lists it under the HF cache. A plain folder
+  stays one flag away: `hf download Qwen/Qwen3-8B --local-dir /mnt/INLAND-500GB/hugging_face/Qwen3-8B`.
+
+## Background (2026-12-28)
+
+- No `hf` on PATH. Studio's venv carries `hf` and `huggingface-cli` (huggingface_hub 1.33.0), but
+  that is the installer's payload, not a system tool. nixpkgs 26.11 has
+  `python3Packages.huggingface-hub` 2.4.0 (no top-level `huggingface-hub` attribute): built to
+  `/tmp/opencode/hf/pkg` — `bin/hf`, closure 277 MiB including `hf-xet` 1.8.0, `hf --help` runs.
+  The page's `pip install -U huggingface_hub` is the Ubuntu way; here a global CLI is a nixpkgs
+  package in `modules/apps/ai-tools/` (the uv/jq/yq pattern) and pip is never used globally.
+- `/mnt/INLAND-500GB`: ext4 (`rw,relatime`), its root is `nikos:users` `0755` — so the directory
+  needed no sudo, and systemd-tmpfiles would refuse to manage anything under it (`ollama.nix`,
+  trap 1) — nothing is declared for it; it is a data directory like `tune-models/`. It was empty
+  when the download began; 225 G free.
+- `HF_HOME` is unset in the session today. Nothing to migrate — but not because the default cache
+  is empty (the inventory read it so): `~/.cache/huggingface` is a symlink made 2026-11-28 to
+  `/mnt/INLAND-500GB/llm/cache/huggingface`, the llm-check workspace's cache (six models, 35 G;
+  found 2026-12-28 after the review, while checking the download). It stays where it is; from the
+  switch on, new downloads go to the new directory and the old models are no longer listed by
+  `hf` or Studio — open item R3.
+  `HF_TOKEN` is exported in interactive shells by `modules/apps/programming.nix` from
+  `~/.config/secrets/hf_token` (gated repos; `Qwen/Qwen3-8B` is public and needs none).
+  `programs.unsloth-studio.hfHome` exports `HF_HOME` in the launcher when set — it was null.
+- The repo's `#llm` template exports no `HF_HOME`, so its projects inherit the session's; the
+  qwen2.5 project exports its own and is unaffected.
+- Trap — session variables reach a running session only after the next login. So the Studio
+  launcher keeps its own explicit export (same path) and from now on respects an inherited
+  `HF_HOME`; in a shell opened before the switch, `export HF_HOME=…` once or log in again.
+- Trap — INLAND is a `nofail` mount. Unmounted, `HF_HOME` names a path that does not exist and
+  `hf` tries to create it under the root filesystem's `/mnt/INLAND-500GB`: refused when that
+  directory is root-owned, otherwise a download onto `/`. `findmnt -T /mnt/INLAND-500GB` when in
+  doubt.
+- `hf-xet` keeps its chunk cache under `$HF_HOME/xet` — on INLAND too, which is the point.
+
+## Acceptance criteria
+
+- [x] A1 On the built system, `result/sw/bin/hf` → `…-huggingface-hub-2.4.0/bin/hf`; `hf version`
+  prints 2.4.0. (Live: `command -v hf` → `/run/current-system/sw/bin/hf` after `omni-apply` —
+  the first box under "After the plan".)
+  - 2026-12-28: `/tmp/opencode/hf-nix/result/sw/bin/hf` →
+    `…-python3.14-huggingface-hub-2.4.0/bin/hf`, `hf version` → 2.4.0.
+- [ ] A2 A new login shell: `echo $HF_HOME` → `/mnt/INLAND-500GB/hugging_face`.
+  - 2026-12-28: the export is in the built `hm-session-vars.sh` (line 14); the live check is the
+    user's — it needs `omni-apply` and a re-login (session variables are set at login).
+- [ ] A3 `hf download Qwen/Qwen3-8B` needs no flags; the files sit under
+  `hugging_face/hub/models--Qwen--Qwen3-8B/`, owned by `nikos`, directories 755, files 644.
+- [x] A4 The built launcher exports `HF_HOME=/mnt/INLAND-500GB/hugging_face`, and keeps an
+  inherited value.
+  - 2026-12-28: built launcher line 50 `export HF_HOME="${HF_HOME:-/mnt/INLAND-500GB/hugging_face}"`;
+    with `HF_HOME=/tmp/x` in front the masked xtrace shows `/tmp/x`, with nothing → INLAND.
+- [ ] A5 Studio's model picker lists Qwen3-8B from the HF cache — the user's.
+- [x] A6 Gate 4: the new closure entries are `huggingface-hub` and its Python dependencies only.
+  - 2026-12-28: `huggingface-hub-2.4.0`, `hf-xet-1.8.0`, `tqdm-4.70.0`, `filelock-4.2.4`,
+    `fsspec-2026.7.0` — 21 MB; python, requests and the rest were already in the closure; no
+    package removed.
+- [x] A7 `CLAUDE.md` names `hf` in the `ai-tools` lists and states the cache location.
+  - 2026-12-28: lines 80, 97, 116, 127.
+- [ ] A8 A flagged download writes nothing under `~/.cache/huggingface`.
+  - 2026-12-28: the user's, after the re-login. Note that `~/.cache/huggingface` is a symlink to
+    the old llm-check cache (Background) — a download that ignores `HF_HOME` would land there.
+
+## Files to touch
+
+| File | Change |
+|---|---|
+| `modules/apps/ai-tools/hf.nix` | new — the `hf` CLI from nixpkgs |
+| `modules/apps/ai-tools/default.nix` | import it, with its comment line |
+| `modules/apps/programming.nix` | `home.sessionVariables.HF_HOME` — the cache location |
+| `home/unsloth.nix` | the launcher's `HF_HOME` becomes inherit-or-`hfHome`; the option text |
+| `home/default.nix` | `programs.unsloth-studio.hfHome` — the same path |
+| `CLAUDE.md` | the two `ai-tools` lists, the cache location |
+| `PLAN.md` | this section |
+
+## Conventions
+
+- One file per CLI under `modules/apps/ai-tools/`, header banner as in `uv.nix`, imported in
+  `default.nix` with a one-line comment.
+- A machine-specific path is a plain string with a why-comment (`ollama.nix`, `strata.nix`); the
+  same path in two files names the other in its comment.
+- No nixfmt. Stage by path; `home/artcraft/versions.json` is the user's — never staged.
+
+## Steps
+
+#### 1. The CLI and the cache location
+- [x] 1 — `ai-tools/hf.nix` and its import; `HF_HOME` in `programming.nix`; the launcher's export
+  and the option text in `home/unsloth.nix`; `hfHome` in `home/default.nix`.
+  - verify: gate 2; gate 3 (result in `/tmp/opencode/hf-nix/result`);
+    `readlink -f /tmp/opencode/hf-nix/result/sw/bin/hf` → a store path ending
+    `huggingface-hub-2.4.0/bin/hf`; the built launcher:
+    `grep -n 'export HF_HOME' <launcher>` → one line, `${HF_HOME:-/mnt/INLAND-500GB/hugging_face}`
+    rendered; `HF_HOME=/tmp/x bash -x <launcher> --help 2>&1 | grep '^\+ export HF_HOME='` →
+    `/tmp/x` (masked grep, never a bare xtrace — the token); gate 4.
+  - Verified 2026-12-28: all of it — `all checks passed!`, toplevel built (exit 0), `hf` →
+    `python3.14-huggingface-hub-2.4.0/bin/hf`, launcher line 50 as above, the inherited value
+    wins, gate 4 = the five Python paths of A6. Also a real `hf download Qwen/Qwen3-0.6B
+    config.json` with the nixpkgs CLI into a temporary `HF_HOME`: `hub/models--Qwen--Qwen3-0.6B/
+    snapshots/<rev>/config.json`, directories 755, files 644, owned by `nikos` (the temporary
+    directory removed afterwards).
+
+#### 2. Docs
+- [x] 2 — `CLAUDE.md`: `hf` in both `ai-tools` lists; the cache location where `programming.nix`
+  and `home/unsloth.nix` are described.
+  - verify: gate 2; `grep -n 'hugging_face' CLAUDE.md` → at least the two places.
+  - Verified 2026-12-28: `all checks passed!`; `hugging_face` / `hf` at lines 80, 97, 116, 127.
+
+#### 3. Review
+- [x] 3 — The reviewer on `git -C ~/.omni-nix diff --cached` (gate 5), then the report. The builder
+  stops here.
+  - Reviewed 2026-12-28: no blockers. Two should-fix (PLAN.md only), applied: A1 reworded to the
+    built result with the live check under "After the plan" (it was ticked on a criterion only
+    `omni-apply` can meet), and the step-1 verify line showed the Nix `''` escape as rendered
+    output. Two nits, applied: the `CLAUDE.md` file-map row names the option (`hfHome`, not
+    `HF_HOME`); the `hf.nix` header says the closure pulls in `hf-xet` (a dependency, not part of
+    the derivation). Gates 2–4 re-run after the header edit. One finding by the builder after the
+    review, PLAN.md only: `~/.cache/huggingface` is a symlink to the old llm-check cache (R3) —
+    Background, A8, Out of scope and Risks say so now.
+
+## Tests / verification
+
+- The gates and the step verifies above.
+- End to end: `Qwen/Qwen3-8B` downloaded 2026-12-28 by the builder with Studio's `hf` and
+  `HF_HOME=/mnt/INLAND-500GB/hugging_face` (log `/tmp/opencode/hf/download-qwen3-8b.log`) — the
+  location and the ownership are proven by that download; the switch then only adds the CLI and
+  the session variable.
+
+## Out of scope
+
+- Folding `/mnt/INLAND-500GB/llm/cache/huggingface` (35 G) or
+  `tune-models/.cache/huggingface` into the new cache — a copy or a symlink, the user's call
+  (R3; the first is what `~/.cache/huggingface` still points at).
+- `hf auth login` (the token already arrives as `HF_TOKEN`); the template back-port (open item R2).
+- A Studio-side option for the chunk cache or `HF_HUB_ENABLE_HF_TRANSFER`.
+
+## Risks / open questions
+
+- Re-login needed before the session variable exists (the launcher covers Studio before that).
+- INLAND unmounted → the trap in Background.
+- `hf` 2.4.0 prints a "new version available" hint — cosmetic.
+- Studio's huggingface_hub 1.33.0 and the CLI's 2.4.0 share the cache layout (unchanged for
+  years) and lock their files; both write `hub/models--…` safely.
+- `~/.cache/huggingface` is a symlink to the old llm-check cache, not a directory on `/` (found
+  2026-12-28 after the review). The Studio instance running since before the switch reads it
+  (no `HF_HOME` in its environment); started again through the launcher after the switch, it
+  reads the new directory — the old models disappear from its picker until R3 is decided.
+
+## After the plan (user)
+
+- [ ] `omni-apply`, then log out and in (session variables): `command -v hf` →
+  `/run/current-system/sw/bin/hf` (A1, live) and `echo $HF_HOME` → `/mnt/INLAND-500GB/hugging_face`
+  (A2).
+- [ ] `Qwen/Qwen3-8B` was still downloading when this was written (Tests) — check it finished:
+  `du -sh /mnt/INLAND-500GB/hugging_face/hub/models--Qwen--Qwen3-8B` (≈16 GB when complete);
+  if it stopped, `hf download Qwen/Qwen3-8B` resumes it. More models: `hf download <repo>` from
+  any new terminal.
+- [ ] In Studio: the model picker shows Qwen3-8B under the HF cache (A5).
+- [ ] Commit this plan's files by path; move this section to `docs/plan-archive.md` when done.
