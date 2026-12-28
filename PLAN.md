@@ -2055,16 +2055,18 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
   python-build-standalone looks for `/etc/ssl/cert.pem`, which NixOS has not, and neither NixOS
   nor the shell sets `SSL_CERT_FILE` (proven: the same Python gets 200 with the variable).
   Fix in `home/unsloth.nix`: `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` (kept when already
-  set) in both wrappers. Also `pkgs.bubblewrap` in the launcher's `runtimeInputs` — the installer
-  asked for it and the user chose to add it: Studio's agent sandboxes its tool calls with `bwrap`,
-  and its trust check accepts the store path (`sandbox_linux.py` 177-211: root-owned, `/nix/store`
-  sticky); it runs unprivileged here (user namespaces on). FFmpeg (torchcodec, video models): not
-  added — the user's choice. `CLAUDE.md` follows.
+  set) in both wrappers. Also `pkgs.bubblewrap` in the launcher's `runtimeInputs` — Studio asked
+  for it at run time (its agent sandboxes its tool calls with `bwrap`; the install helper stays
+  without one) and the user chose to add it. Its trust check accepts the store path
+  (`sandbox_linux.py` 177-211: root-owned, `/nix/store` sticky); it runs unprivileged here (user
+  namespaces on). FFmpeg (torchcodec, video models): not added — the user's choice. `CLAUDE.md`
+  follows.
   - verify: gate 2; gate 3; `grep -n SSL_CERT_FILE` on the built `unsloth-studio` and
     `unsloth-studio-install` → one line each; `nix-store -qR result | grep -c bubblewrap` → 1;
-    `bash -x <built launcher> --help 2>&1 | grep -E '^\+ (export|exec)'` → among the exports
-    `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` and a PATH with `bubblewrap-0.13.1/bin`,
-    then `exec …/unsloth_studio/bin/unsloth studio -p 8888 --help`, exit 0; gate 4.
+    `bash -x <built launcher> --help 2>&1 | grep -E '^\+ (export (SSL_CERT_FILE|PATH)=|exec)'`
+    → `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` and a PATH with `bubblewrap-0.13.1/bin`,
+    then `exec …/unsloth_studio/bin/unsloth studio -p 8888 --help`, exit 0 (the pattern is
+    narrowed on purpose — a bare `export` pattern would print the expanded `HF_TOKEN`); gate 4.
   - Verified 2026-12-28: all of it. Against the running system the diff is the four rebuilt
     derivations only — `bubblewrap-0.13.1` was already in the closure. The installer re-run that
     proves the downloads is the user's (`unsloth-studio-install`, then
@@ -2126,8 +2128,8 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
   come from Studio's own uv cache, only the engines download.
 - [ ] `unsloth-studio verify-install` — the installer's own check that the dependency install
   completed; the "limited" line must be gone.
-- [ ] `unsloth-studio gpu-check` — six PASS lines (A3). Done 2026-12-28 by the builder on the
-  installed venv.
+- [ ] `unsloth-studio gpu-check` — six PASS lines. Run by the builder 2026-12-28 on the installed
+  venv (A3); tick it after a re-check following the installer re-run.
 - [ ] `unsloth-studio` → http://127.0.0.1:8888 → create the password. `HF_TOKEN` is passed from the
   secret; Settings → General is where a gated model would want it.
 - [ ] Day 1: Train → `unsloth/Qwen2.5-1.5B-Instruct` (downloaded once to `~/.cache/huggingface`,
