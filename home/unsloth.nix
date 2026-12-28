@@ -36,6 +36,25 @@
 #     first install here (2026-12-28) ended "limited: Unsloth optimized
 #     llama.cpp unavailable", exit 1 — the prebuilt engines are downloaded
 #     by that Python.
+#   Beyond the venv: the prebuilt engines the installer downloads
+#   (llama.cpp, whisper.cpp, audio.cpp) are ordinary Linux binaries, and
+#   their preflight — `ldd` for llama.cpp, a `--help` launch for the other
+#   two — and their run time need the driver's libcuda.so.1, a
+#   libstdc++.so.6 and — llama.cpp — libssl.so.3 / libcrypto.so.3, none of
+#   which NixOS exposes globally. The preflight inherits the caller's
+#   LD_LIBRARY_PATH, so both wrappers put those directories on it — each
+#   only when the caller's path does not have it. (The second install here,
+#   2026-12-28, ended "limited … unavailable" again on
+#   "missing=libstdc++.so.6,libssl.so.3,libcrypto.so.3" → "falling back to
+#   source build" → "skipped (cmake not found)".) Verified in the
+#   installed package (studio/ in the venv, unsloth 2026.12.17):
+#     install_llama_prebuilt.py    binary_env 6359-6378 (the inherited
+#                                  LD_LIBRARY_PATH; preflight 6040-6061)
+#     install_audio_cpp_prebuilt.py  _loader_env 1122-1131
+#     install_whisper_prebuilt.py  _validate_staged_server 736-761
+#     backend/utils/prebuilt/child_env.py  scrubs secret-looking names
+#                                  only, so the engines Studio spawns at
+#                                  run time inherit the variable as well
 #
 # The environment is scoped to the wrappers on purpose, not put into
 # home.sessionVariables / sessionPath: those apply to every app in the
@@ -85,10 +104,22 @@ let
   # interactive shells only — a launch from the app menu has none.
   hfTokenFile = "${config.home.homeDirectory}/.config/secrets/hf_token";
 
-  # The two library directories the venv's binaries open by name: the
-  # driver's libcuda.so.1 and the nixpkgs libstdc++.so.6 (the expression of
-  # templates/llm/flake.nix).
-  driverLibPath = "/run/opengl-driver/lib:${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ]}";
+  # The three library directories opened by name: the venv's CUDA wheels
+  # need the driver's libcuda.so.1 and the nixpkgs libstdc++.so.6 (the
+  # expression of templates/llm/flake.nix); the prebuilt llama.cpp needs
+  # the same libstdc++ and, in addition, the nixpkgs openssl (the header
+  # of this file). Both wrappers put them on LD_LIBRARY_PATH — the engines'
+  # preflight during the install, the engines themselves at run time.
+  # openssl is the build curl and node on this system already load, so it
+  # shadows nothing. Each directory goes on the path only when the caller's
+  # does not have it yet: a `#llm` project shell already carries the driver
+  # and the gcc lib (templates/llm/flake.nix), and a guard keyed on one of
+  # those alone would skip openssl — the one only the engines need.
+  engineLibDirs = [
+    "/run/opengl-driver/lib"
+    "${pkgs.stdenv.cc.cc.lib}/lib"
+    "${pkgs.openssl.out}/lib"
+  ];
 
   # The same six checks as `just gpu-check` in templates/llm, run against
   # Studio's own venv instead of a project's.
@@ -131,14 +162,21 @@ let
         . "${studioConf}"
       fi
 
-      # The environment a NixOS box needs (the header of this file).
+      # The environment a NixOS box needs (the header of this file). The
+      # engines Studio spawns at run time (llama-server and the rest)
+      # inherit the LD_LIBRARY_PATH set here: each directory only when the
+      # caller's path lacks it, prepended in reverse so the path reads in
+      # the list's order.
       export UNSLOTH_STUDIO_HOME="${cfg.studioHome}"
       export UNSLOTH_LLAMA_CPP_PATH="''${UNSLOTH_LLAMA_CPP_PATH:-${llamaCpp}}"
       export TRITON_LIBCUDA_PATH="/run/opengl-driver/lib"
-      case ":''${LD_LIBRARY_PATH:-}:" in
-        *:/run/opengl-driver/lib:*) ;;
-        *) export LD_LIBRARY_PATH="${driverLibPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
-      esac
+      for _dir in ${lib.escapeShellArgs (lib.reverseList engineLibDirs)}; do
+        case ":''${LD_LIBRARY_PATH:-}:" in
+          *:"$_dir":*) ;;
+          *) export LD_LIBRARY_PATH="$_dir''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+        esac
+      done
+      unset _dir
       # The CA bundle for the venv's Python (the header of this file): its
       # OpenSSL finds none on NixOS, so urllib — Studio's own HTTP — would
       # fail on every HTTPS request.
@@ -207,6 +245,20 @@ let
       # variable). Without it the install ends "limited: Unsloth optimized
       # llama.cpp unavailable" and exits 1.
       export SSL_CERT_FILE="''${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+      # The libraries of the prebuilt engines (the header of this file):
+      # the installer's preflight runs `ldd` on the extracted llama-server
+      # and `--help` on the other two, with the LD_LIBRARY_PATH it inherits
+      # — without libcuda, libstdc++ and openssl every engine is skipped
+      # and the install ends "limited", exit 1. The same variable lets the
+      # torch inside the setup see the GPU. Each directory only when the
+      # caller's path lacks it (a `#llm` shell carries two of them).
+      for _dir in ${lib.escapeShellArgs (lib.reverseList engineLibDirs)}; do
+        case ":''${LD_LIBRARY_PATH:-}:" in
+          *:"$_dir":*) ;;
+          *) export LD_LIBRARY_PATH="$_dir''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+        esac
+      done
+      unset _dir
 
       # cmake and a C compiler are deliberately NOT on this PATH: with cmake
       # the installer builds llama.cpp from source, which needs nvcc (not on

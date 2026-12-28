@@ -1760,11 +1760,12 @@ the two config files under `~/.config/secrets/`.
 
 # PLAN — Unsloth Studio on NixOS, and the fine-tuning inventory (`nixos-btw`)
 
-Status: **built and applied; fixed once after the first installer run — awaiting the second
-`omni-apply`, the installer re-run and the commit** (2026-12-28). Steps 1–3 done in the build
-session the same day (gates 2–5 passed; review: no blockers, four nits applied). The user's first
-installer run ended "limited: Unsloth optimized llama.cpp unavailable", exit 1 — the venv's Python
-had no CA bundle; step 4 fixes that (gates 2–5 passed again). Nothing on disk is removed.
+Status: **built and applied; fixed twice after installer runs — awaiting the third `omni-apply`,
+the installer re-run and the commit** (2026-12-28). Steps 1–3 done in the build session the same
+day (gates 2–5 passed; review: no blockers, four nits applied). The user's first installer run
+ended "limited: Unsloth optimized llama.cpp unavailable", exit 1 — the venv's Python had no CA
+bundle (step 4); the second, after that fix, ended the same way on the prebuilt engines' missing
+libraries (step 5: the `LD_LIBRARY_PATH` both wrappers now set). Nothing on disk is removed.
 
 Date: 2026-12-28
 Session scope: the inventory (Background) → steps 1–3. The installer run is the user's.
@@ -1937,11 +1938,13 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
   Triton 3.6.0 JIT, torch.compile.
 - [ ] A4 `unsloth-studio-install` runs the official installer as the user (refuses root) with
   `UNSLOTH_STUDIO_HOME`, `UNSLOTH_LLAMA_CPP_PATH`, `UNSLOTH_SKIP_AUTOSTART=1`, `UV_HTTP_TIMEOUT=600`,
-  `SSL_CERT_FILE` (step 4), with no cmake or compiler on PATH; the rc files and
-  `~/.local/share/applications` are untouched, and nothing lands under `~/.unsloth`.
+  `SSL_CERT_FILE` (step 4), `LD_LIBRARY_PATH` (step 5), with no cmake or compiler on PATH; the rc
+  files and `~/.local/share/applications` are untouched, and nothing lands under `~/.unsloth`.
   — 2026-12-28, the first run: the containment half holds (env-override mode, "no rc-file append",
   no vendor `.desktop`, `~/.unsloth` absent, 6.8 GB inside the Studio home); it ended "limited",
-  exit 1, for the CA bundle — the re-run that finishes it is the user's.
+  exit 1, for the CA bundle. The second run, after step 4: the containment half holds again and
+  every download passed (SHA-256 verified), and it ended "limited" on the engines' missing
+  libraries (step 5). The third run that finishes it is the user's.
 - [ ] A5 The app-menu entry "Unsloth Studio" opens ghostty on the wrapper and keeps the window open
   after it exits — the first click, before the install, shows the hint instead of flashing shut.
   — 2026-12-28: the built `Exec` names ghostty and the helper; the helper's exit-127 path prints
@@ -2006,7 +2009,8 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
   2074–2115 of the saved installer first and keep this only if the file holds nothing but
   assignments and exports; `export UNSLOTH_STUDIO_HOME`, `UNSLOTH_LLAMA_CPP_PATH` (if unset →
   `$studioHome/llama.cpp`), `TRITON_LIBCUDA_PATH`, the idempotent `LD_LIBRARY_PATH` (the `case` of
-  `strata.nix`), `HF_HOME` when `hfHome` is set, the guarded `HF_TOKEN`; a first argument
+  `strata.nix`, one per directory since step 5), `HF_HOME` when `hfHome` is set, the guarded
+  `HF_TOKEN`; a first argument
   `gpu-check` → `exec "$venv/bin/python" ${../templates/llm/scripts/gpu_check.py}`; anything else
   → `exec "$exe" studio -p ${toString cfg.port} "$@"`. The port comes from the option (a second
   `-p` on the command line would be a duplicate).
@@ -2071,6 +2075,50 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
     derivations only — `bubblewrap-0.13.1` was already in the closure. The installer re-run that
     proves the downloads is the user's (`unsloth-studio-install`, then
     `unsloth-studio verify-install`).
+- [x] 5 — After the second installer run (2026-12-28): the engines' libraries. The downloads now
+  passed (the llama.cpp source, 17 MB, and its `cuda13-newer` 410 MB and `cuda13-portable` 565 MB
+  bundles, SHA-256 verified) and the prebuilt install failed at its preflight: `llama-server:
+  missing=libstdc++.so.6,libssl.so.3,libcrypto.so.3` → "falling back to source build" →
+  "llama.cpp skipped (cmake not found)"; whisper.cpp (paired to the installed llama.cpp release)
+  and audio.cpp (its `audiocpp_server` needs `libcuda.so.1`) failed the same way. Those are
+  ordinary Linux binaries, and their preflight — `ldd` for llama.cpp, a `--help` launch for the
+  other two — and their run time need the driver's `libcuda.so.1`, a `libstdc++.so.6` and —
+  llama.cpp — `libssl.so.3`/`libcrypto.so.3`, none of which NixOS exposes globally; the preflight
+  inherits the caller's `LD_LIBRARY_PATH` (`install_llama_prebuilt.py` `binary_env` 6359-6378,
+  `install_audio_cpp_prebuilt.py` `_loader_env` 1122-1131, `install_whisper_prebuilt.py`
+  `_validate_staged_server` 736-761; `backend/utils/prebuilt/child_env.py` scrubs secret-looking
+  names only, so the engines inherit it at run time too). Proven on the downloaded bundles: with
+  the bundle's dirs alone `ldd llama-server` reports exactly those three; with
+  `/run/opengl-driver/lib`, the nixpkgs `gcc-16.2.0-lib/lib` and `openssl-3.5.9/lib` added,
+  nothing is missing and `llama-server --version` prints `1.2.0-dev (build 13729)`;
+  `audiocpp_server` goes from "libcuda.so.1 not found" to its usage. Fix in `home/unsloth.nix`:
+  the library directories both wrappers put on `LD_LIBRARY_PATH` are now one list,
+  `engineLibDirs` — `/run/opengl-driver/lib`, `<stdenv.cc.cc.lib>/lib`, `<openssl.out>/lib` (the
+  launcher had the first two, the install helper had none; openssl is the build curl and node
+  already load, so it shadows nothing) — each added only when the caller's path lacks it, in one
+  `for` loop per wrapper (before the review: a single guard keyed on the driver dir, which a
+  `#llm` shell's path already carries — it would have skipped openssl). Side effect: the torch
+  inside the setup should now see the GPU (in the second run it logged
+  `torch.cuda.is_available() returned False` and fell back to its normal selection — still the
+  right bundle for sm_120). `CLAUDE.md` follows.
+  - verify: gate 2; gate 3; `grep -c 'for _dir in'` on the built `unsloth-studio` and
+    `unsloth-studio-install` → 1 each, that line naming `openssl-3.5.9/lib`, `gcc-16.2.0-lib/lib`
+    and `/run/opengl-driver/lib` in this order (the loop prepends, so it runs the list in
+    reverse); with the caller's `LD_LIBRARY_PATH` empty the loop yields
+    `/run/opengl-driver/lib:<gcc>/lib:<openssl>/lib`, and with a `#llm`-style path
+    (`/run/opengl-driver/lib:<gcc>/lib`) already set it adds openssl once and nothing twice; that
+    value in front of the extracted bundle's dirs → `ldd llama-server | grep -c 'not found'` → 0,
+    and `audiocpp_server --help` prints its usage; gate 4.
+  - Verified 2026-12-28 (after the review fix): all of it. Gate 2 `all checks passed!`; gate 3
+    exit 0; one `for _dir in` line in each built wrapper (the launcher line 36, the install helper
+    line 45), naming `openssl-3.5.9/lib`, `gcc-16.2.0-lib/lib`, `/run/opengl-driver/lib` in that
+    order. The loop, run alone: an empty caller path yields
+    `/run/opengl-driver/lib:<gcc>/lib:<openssl>/lib`; a `#llm`-style path (`driver:<gcc>`) gains
+    openssl and nothing twice (each of the three once). On the extracted bundles with that value in
+    front: `ldd llama-server` 11 `not found` → 0 and `llama-server --version` → `1.2.0-dev (build
+    13729, commit e555b548a)`, exit 0; `audiocpp_server --help` exit 127 (`libcuda.so.1`) → its
+    usage. Gate 4: the four rebuilt derivations + the regenerated system paths only —
+    `openssl-3.5.9` and `gcc-16.2.0-lib` were already in the running system's closure.
 
 ## Tests / verification
 
@@ -2099,7 +2147,12 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
   `UNSLOTH_NVIDIA_LIBRARY_PROBE=0` and `UNSLOTH_TORCH_INDEX_URL`. — 2026-12-28, after the first
   run: the probe was right (torch 2.11.0+cu130, sm_120 kernels); what NixOS did break was the venv
   Python's CA bundle — step 4. The same gap applies to `urllib` in the `#llm` shell (requests and
-  certifi are unaffected): a line for R2, not this plan.
+  certifi are unaffected): a line for R2, not this plan. — After the second run: the prebuilt
+  engines are ordinary Linux binaries whose libraries (`libcuda`, `libstdc++`, openssl) NixOS
+  exposes nowhere globally — step 5 puts that directory list on `LD_LIBRARY_PATH` in both wrappers
+  (the launcher's list gained openssl; the install helper had none).
+  Should a later engine need more, the pattern is the same directory list; the fallback is the
+  "limited" install (everything but GGUF inference works, per `setup.sh`).
 - Triton JIT inside Studio's venv, against a uv Python with the Nix `cc` wrapper: the `#llm`
   project proved the same env on this GPU; `gpu-check` is the proof for Studio's venv.
 - The vendor launcher (`share/launch-studio.sh`) is bypassed. The wrapper sets the same variables
@@ -2120,12 +2173,16 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
 
 ## After the plan (user)
 
-- [ ] `omni-apply` — again, for step 4 (the first switch, 2026-12-28, carried steps 1–3).
+- [ ] `omni-apply` — again, for steps 4 and 5 (the first switch, 2026-12-28, carried steps 1–3;
+  the second, step 4).
 - [ ] `unsloth-studio-install` — about 10 GB: astral's uv, Python 3.13, the CUDA torch wheels,
   Unsloth. It ends without starting anything. — 2026-12-28, first run: venv, torch 2.11.0+cu130,
   unsloth 2026.12.17 and 18/18 dependencies in place (6.8 GB); the prebuilt llama.cpp, whisper.cpp
-  and audio.cpp failed on the missing CA bundle (step 4). Re-run it after the switch — the wheels
-  come from Studio's own uv cache, only the engines download.
+  and audio.cpp failed on the missing CA bundle (step 4). Second run, after step 4: every download
+  passed, the engines failed on their missing libraries (step 5). Re-run it after the switch — the
+  wheels and both llama.cpp bundles come from Studio's own caches, so little downloads; whisper.cpp
+  installs only after llama.cpp (it is paired to the installed release); `UNSLOTH_VERBOSE=1` in
+  front of the command keeps the engine logs (`setup.sh` deletes them otherwise).
 - [ ] `unsloth-studio verify-install` — the installer's own check that the dependency install
   completed; the "limited" line must be gone.
 - [ ] `unsloth-studio gpu-check` — six PASS lines. Run by the builder 2026-12-28 on the installed
