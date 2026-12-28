@@ -14,6 +14,7 @@
     ./llm-gateway.nix           # ★ llm-gateway as a supervised systemd user unit (up from boot)
     ./chromium.nix              # ★ browser with keyring + NVDEC + native-Wayland flags
     ./strata.nix                # ★ Strata launcher wrapper + launch-preset access (programs.strata)
+    ./unsloth.nix               # ★ Unsloth Studio — launcher + installer helper + app-menu entry (programs.unsloth-studio)
     ./stylix.nix
     ./git.nix
     ./dotfiles.nix
@@ -45,6 +46,12 @@
   # wider `host` is possible — it brings the API key and the open port with it,
   # and removing it again makes the next switch drop the key and close 8080.
   programs.strata.enable = true;
+
+  # Unsloth Studio (the fine-tuning web UI, user-installed by its own
+  # installer): the launcher, the installer helper and the app-menu entry live
+  # in home/unsloth.nix. It runs on demand (`unsloth-studio`), on loopback;
+  # nothing starts at boot.
+  programs.unsloth-studio.enable = true;
 
   # Enable the standalone `home-manager` CLI so you can run `home-manager switch`
   # directly. The flake still owns activation via nixos-rebuild (omni-apply).

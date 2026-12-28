@@ -19,6 +19,10 @@ Builder-side:
     local shell, no other module is affected. The reviewer's shell was denied, so it read the
     committed end state (the file's last change is `fe10287`); the hunk itself — two comments
     and `ssh_only = false` → `true` — was read by the builder.
+- [ ] R2 Back-port into `templates/llm` what the qwen2.5 project gained on 2026-12-12: its `flake.nix`
+  exports five variables (`HF_HOME` and `LLAMA_CPP_SRC` for `just export`, besides the template's
+  three) and its justfile has `train` / `export` / `ollama-import`. A separate plan — decided
+  2026-12-28 during the Unsloth Studio inventory (the last section below).
 
 User-side (eyes):
 
@@ -1749,3 +1753,349 @@ the two config files under `~/.config/secrets/`.
 - [ ] A3 from the XAOS device itself.
 - [ ] Commit this plan's files (by path).
 - [ ] Move this section to `docs/plan-archive.md` when done.
+
+---
+
+# PLAN — Unsloth Studio on NixOS, and the fine-tuning inventory (`nixos-btw`)
+
+Status: **built, verified and reviewed — awaiting the user's commit and `omni-apply`**
+(2026-12-28). Steps 1–3 done in the build session the same day: gates 2–5 passed on the staged
+tree (review: no blockers, four nits applied, gates re-run). Nothing on disk is removed and the
+installer has not been run — both are the user's.
+
+Date: 2026-12-28
+Session scope: the inventory (Background) → steps 1–3. The installer run is the user's.
+
+## Goal
+
+- A beginner fine-tuner has, on this machine, everything to go from zero to hero: a UI to train
+  without code (Unsloth Studio), a code path for when the UI is not enough (`#llm`), a way to serve
+  and test the result (Ollama), and the GPU, token and disk space behind them.
+- Unsloth Studio gets its own Nix file, `home/unsloth.nix`, with what it needs on NixOS: the
+  launcher, the installer helper, the app-menu entry — in the Strata split: the flake owns the
+  entry points, the official installer owns the payload (Python, uv, torch, Unsloth).
+- The inventory says what is kept, what is added and what is not needed. Nothing is removed today.
+
+## Background (2026-12-28) — the inventory
+
+### The four pieces a fine-tuner needs
+
+| Piece | What is here | Verdict |
+|---|---|---|
+| GPU + driver | RTX 5080, 16 GB VRAM; driver 620.73.04 (Studio asks ≥ 570 for an RTX 50); `modules/nvidiagpu-compute.nix` | keep |
+| Train — the UI | nothing: no `unsloth` anywhere, no flatpak | **add — Unsloth Studio** (browser UI; `unsloth studio -p 8888`, loopback, a password on the first visit) |
+| Train — code | `templates/llm` (`#llm` devShell: uv, Python 3.12, torch 2.14.1+cu130, unsloth 2026.11.8, Triton; `just gpu-check`) | keep — the "hero" level |
+| Serve / test | `modules/ollama.nix` (`ollama-cuda`, on demand: `sudo systemctl start ollama`); the model `qwen2.5-1.5b-ngeran` | keep |
+
+### What is on the machine — keep
+
+- In the flake: `modules/nvidiagpu-compute.nix`; `templates/llm`; `modules/ollama.nix`;
+  `modules/apps/dev-tools.nix` (`uv`, `git`, `git-lfs`, `just`); `modules/apps/programming.nix`,
+  which exports `HF_TOKEN` from `~/.config/secrets/hf_token` (exists, 0600) in interactive shells.
+- Tools: `uv 0.13.10`, `git 2.56.1`, `just`; nix-ld is on (foreign binaries such as astral's uv
+  run); uv-managed CPython 3.12.13 and 3.14.6, with `libpython` and the headers (Triton's kernel
+  launcher compiles against them).
+- Disk: `/` 1.5 T free; `/mnt/INLAND-500GB` 214 G free; `/mnt/WD_BLACK-500GB` 422 G free;
+  `~/.cache/uv` 21 G (the shared wheel cache).
+- Work: `/mnt/INLAND-500GB/tune-models/qwen2.5_1.5b` — the first real fine-tune (2026-12-12, from
+  `#llm`; `just train → just export → just ollama-import`; git initialised, **no commit yet**);
+  `/mnt/INLAND-500GB/llm/` — the 2026-11-28 llm-check workspace: 35 G of real weights (Qwen3-8B and
+  Qwen3-0.6B in bnb-4bit, gemma-4-E4B, granite-4.2-8b) plus `docs/AI-WORKFLOW_v1.md`;
+  `/mnt/INLAND-500GB/Strata-Models/` 70 G (inference).
+- Missing globally, and fine: `cmake`, `cc`, `make`, `pkg-config` — the rule of `dev-tools.nix` is
+  that toolchains live in project shells. For Studio the launcher scopes a C compiler in (Triton
+  JIT); the installer must not see one (below).
+
+### What is added (this plan)
+
+- Unsloth Studio, user-installed by its official installer into `~/.local/share/unsloth-studio`
+  (the venv holds Python 3.13, the CUDA torch wheels and Unsloth — about 10 GB), behind a Nix
+  launcher that supplies what a NixOS box needs: `libcuda`, `libstdc++`, `TRITON_LIBCUDA_PATH`,
+  `HF_TOKEN`.
+- `unsloth-studio-install` (the official installer with the right variables), `unsloth-studio`
+  (start, or `gpu-check`), an app-menu entry.
+
+### What is not needed — and the removal candidates (nothing removed today)
+
+- Not needed on NixOS: a CUDA toolkit / nvcc (the wheels bundle CUDA; only the driver's
+  `libcuda.so.1` matters, at `/run/opengl-driver/lib`); pip; a global Python toolchain; the flatpak
+  `ai.unsloth.studio` (a community package); the installer's own systemd unit
+  (`UNSLOTH_INSTALL_SYSTEMD`); its `.desktop` file and rc-file PATH edit — those would fail here
+  anyway, `~/.bashrc` and `~/.profile` are read-only store links.
+- Candidates, for the user to decide later (sizes of 2026-12-28):
+  - `/mnt/INLAND-500GB/tune-models/.cache/{smoke-run-1-lr0,smoke-run-2-pre-review,ollama-test,ollama-test-run1}`
+    — 11.6 G of the 2026-12-12 smoke runs. The sibling `.cache/huggingface` (2.9 G,
+    `unsloth/Qwen2.5-1.5B-Instruct`) is worth keeping: the first Studio run can point at it.
+  - `/mnt/INLAND-500GB/stata-models/` — empty; a typo of `Strata-Models/`.
+  - `/mnt/INLAND-500GB/nikos/` — 38 G, an old copy of `$HOME` dated 2026-07-25 (`.bash_history`,
+    `.claude.json`, `.config`, …): not training, and sensitive; worth a look of its own.
+- Nothing in the flake is training-redundant. `modules/apps/hashcat.nix` (CUDA) is unrelated to
+  training and stays.
+
+### Zero → hero, in Studio's own terms
+
+- Day 0 — `unsloth-studio gpu-check`: six PASS lines (torch is a CUDA build, `libcuda.so.1` loads,
+  the device answers, bf16 matmul, Triton JIT, torch.compile).
+- Day 1 — a first QLoRA on `unsloth/Qwen2.5-1.5B-Instruct` (1.5 B fits in 16 GB many times over)
+  with Studio's defaults: 60 steps, LR 2e-4, LoRA rank 16 / alpha 32, batch 4 × 8, context 2048.
+  Dataset: the qwen2.5 project's `data/network_sample.jsonl`, loaded as a local file (alpaca,
+  sharegpt and chatml are detected). A 60-step run takes minutes — the point is to watch the loss
+  go down and the live charts move.
+- Day 2 — a real dataset: Studio's Data Recipes (PDF / DOCX / TXT / MD → a dataset), the model's
+  chat template, loss on the assistant's turns only.
+- Day 3 — preference and reasoning methods: DPO / ORPO / KTO, then GRPO; a full fine-tune only for
+  models up to about 2 B on 16 GB.
+- Day 4 — export: merged model or LoRA → GGUF (Studio ships llama.cpp) → `just ollama-import` in
+  the qwen2.5 project → Ollama → OpenCode through the gateway.
+- Day 5 — the `#llm` template when the UI is not enough: your own `train.py`, every
+  hyper-parameter, the same GPU check.
+
+### Decisions (the user's, 2026-12-28)
+
+1. Run mode: on demand — `unsloth-studio` in a terminal; no service at boot.
+2. Cleanups: inventory only; nothing is removed.
+3. Python for Studio's venv: the installer's default (3.13).
+4. An app-menu entry: yes, built by Nix.
+5. The user runs the official installer after `omni-apply`, through a Nix helper.
+6. Back-porting `HF_HOME` / `LLAMA_CPP_SRC` into `templates/llm` is a separate plan (open item R2
+   in the ledger above).
+
+The builder's, as reversible module options: the Studio home `~/.local/share/unsloth-studio`
+(mirrors `~/.local/share/strata`); the model cache at Studio's default `~/.cache/huggingface` (on
+`/`, 1.5 T free), with `hfHome` to move it.
+
+### What the installer does — verified in its source (install.sh, main, 9118 lines)
+
+- Install dir: `UNSLOTH_STUDIO_HOME` > `STUDIO_HOME` > `UNSLOTH_HOME/studio` > `~/.unsloth/studio`.
+  With the override set (lines 648–659, "env-override mode") the dir is created, the data dir is
+  `$STUDIO_HOME/share`, the shim goes to `$STUDIO_HOME/bin`, and there is **no `.desktop` and no
+  rc-file edit** (8936) — what this machine wants: the rc files are read-only and the entry point
+  is the Nix wrapper. The venv is `$STUDIO_HOME/unsloth_studio` (1027); the binary
+  `$VENV_DIR/bin/unsloth`.
+- `share/studio.conf` (2083–2111) is what the vendor launcher sources before its final
+  `exec "$UNSLOTH_EXE" studio -p PORT` (2037): `UNSLOTH_EXE`, `STUDIO_INSTALL_ID_FILE`,
+  `export UNSLOTH_STUDIO_HOME=…`, and `UNSLOTH_LLAMA_CPP_PATH=$STUDIO_HOME/llama.cpp` when unset.
+  The wrapper sources the same file, so it stays aligned without the launcher's lock and health
+  wait.
+- Dependencies (3078–3079, 3160–3172): a normal install "needs no compiler and no git — it uses
+  prebuilt binaries and wheels only"; a missing cmake is fine ("using prebuilt llama.cpp — Not
+  required to run: Unsloth downloads a prebuilt inference engine"); without git "the triton
+  kernels training speedup is skipped" (git is global here). A cmake on PATH starts a llama.cpp
+  source build that needs nvcc — so the installer helper keeps cmake and compilers off PATH.
+- uv (3980–4040): a non-astral `uv` on PATH is "foreign", so the installer puts astral's pinned uv
+  into `$STUDIO_HOME/uv` (sha256-checked); nixpkgs' uv is untouched. A `python3` on PATH serves
+  only as a probe and unzip fallback (2719, 2809, 3778); the venv's Python comes from uv:
+  `UNSLOTH_PYTHON` when given, else 3.13 (3.12 only on Intel Macs; 2614–2620).
+- `UNSLOTH_SKIP_AUTOSTART=1` keeps the installer from starting the server;
+  `UNSLOTH_INSTALL_SYSTEMD` would install `unsloth-studio.service` — not used.
+
+## Inputs / outputs and an example
+
+- In: `~/.config/secrets/hf_token`; the official installer, `https://unsloth.ai/install.sh`; the
+  driver's `/run/opengl-driver/lib`; `templates/llm/scripts/gpu_check.py` (reused as it is — it
+  imports only `ctypes`, `sys`, `time`, `torch`, `triton`).
+- Out: three new paths in the user profile — `unsloth-studio`, `unsloth-studio-install`,
+  `share/applications/unsloth-studio.desktop`. After the user's install:
+  `~/.local/share/unsloth-studio/{unsloth_studio,uv,share,bin,llama.cpp}`.
+- Example:
+
+  ```
+  $ unsloth-studio
+  unsloth-studio: not installed at /home/nikos/.local/share/unsloth-studio/unsloth_studio/bin/unsloth
+    install it with: unsloth-studio-install
+  $ echo $?
+  127
+  $ unsloth-studio-install       # after omni-apply: astral's uv, Python 3.13, the CUDA wheels (~10 GB)
+  $ unsloth-studio gpu-check
+  PASS  torch import   torch 2.x+cu…, kernels: …
+  PASS  driver library libcuda.so.1 loads
+  PASS  device         NVIDIA GeForce RTX 5080, 15.9x GiB total, 14.xx GiB free
+  PASS  bf16 matmul    …
+  PASS  triton jit     vector add compiled and ran (triton 3.x)
+  PASS  torch.compile  inductor kernel generated and ran
+  $ unsloth-studio               # http://127.0.0.1:8888 → create a password
+  ```
+
+## Acceptance criteria
+
+- [x] A1 `home/unsloth.nix` is its own file, imported once and enabled in `home/default.nix`;
+  `programs.unsloth-studio` is `lib.mkEnableOption` + `lib.mkIf`, like `programs.strata`.
+- [ ] A2 Before the install, `unsloth-studio` exits 127 with a hint naming `unsloth-studio-install`.
+  — 2026-12-28: the before-install half holds (exit 127, the two hint lines); the wrapper's
+  exports were read in the built script; the after-install half waits for the installer run.
+  After it, the wrapper exports exactly what the venv needs on NixOS (`UNSLOTH_STUDIO_HOME`,
+  `UNSLOTH_LLAMA_CPP_PATH`, `TRITON_LIBCUDA_PATH`, `LD_LIBRARY_PATH` with the driver and
+  `libstdc++`, `HF_TOKEN` when the secret exists and the variable is unset) and execs the venv's
+  `unsloth studio -p <port>`.
+- [ ] A3 `unsloth-studio gpu-check` runs `templates/llm/scripts/gpu_check.py` with the venv's Python
+  under that same env — six PASS lines on the user's machine.
+- [ ] A4 `unsloth-studio-install` runs the official installer as the user (refuses root) with
+  `UNSLOTH_STUDIO_HOME`, `UNSLOTH_LLAMA_CPP_PATH`, `UNSLOTH_SKIP_AUTOSTART=1`, `UV_HTTP_TIMEOUT=600`,
+  with no cmake or compiler on PATH; the rc files and `~/.local/share/applications` are untouched,
+  and nothing lands under `~/.unsloth`.
+- [ ] A5 The app-menu entry "Unsloth Studio" opens ghostty on the wrapper and keeps the window open
+  after it exits — the first click, before the install, shows the hint instead of flashing shut.
+  — 2026-12-28: the built `Exec` names ghostty and the helper; the helper's exit-127 path prints
+  the hint and the status line. The click itself is the user's.
+- [x] A6 No torch, Python or Unsloth package from nixpkgs; no secret in the store.
+- [x] A7 The gate passes; the closure adds only the wrappers, the desktop entry and what they need
+  (a C compiler and make for Triton JIT — scoped to the wrapper; ghostty is already in the
+  closure); nothing is removed. — 2026-12-28: `stdenv.cc` was already in the system closure; the
+  growth is `gnumake` plus the four derivations.
+- [x] A8 `CLAUDE.md` lists the file; the inventory is in this section, for the archive.
+
+## Files to touch
+
+| File | Change |
+|---|---|
+| `home/unsloth.nix` | new: `programs.unsloth-studio` — the options, the `unsloth-studio` wrapper, `unsloth-studio-install`, the desktop entry |
+| `home/default.nix` | `./unsloth.nix` in `imports` (a `★` comment); `programs.unsloth-studio.enable = true;` with a comment block |
+| `CLAUDE.md` | a file-map row after `home/strata.nix` (line 77); `unsloth.nix` in the two `home/` lists (lines 112 and 125) |
+| `PLAN.md` | this section; open item R2 in the ledger |
+
+## Conventions
+
+- The style of `home/strata.nix`: a banner header that says what the flake owns and what the
+  installer owns, with the verified source lines and the date; `# ====` section comments;
+  `pkgs.writeShellApplication` (shellcheck runs at build, so `nix flake check` proves the scripts);
+  options typed with `lib.types.…` (`port` is `lib.types.ints.between 1 65535`, as
+  `programs.strata.port`); `config = lib.mkIf cfg.enable { home.packages = [ … ]; }`.
+- The env rules of `templates/llm/flake.nix`, which the qwen2.5 project proved on this GPU:
+  `TRITON_LIBCUDA_PATH=/run/opengl-driver/lib` (Triton looks for the driver through
+  `/sbin/ldconfig`, absent on NixOS); `LD_LIBRARY_PATH=/run/opengl-driver/lib:<stdenv.cc.cc.lib>/lib`
+  (the wheels `dlopen` `libcuda.so.1` and `libstdc++.so.6`); `UV_HTTP_TIMEOUT=600`; a C compiler
+  and `make` on PATH (Triton builds every kernel launcher at run time). The wrapper scopes them to
+  itself — never `home.sessionVariables`, for the reason in the header of `strata.nix`.
+- The Strata split: the flake owns the entry points; the payload is installed by the vendor's
+  installer, run by the user after `omni-apply`; a missing payload is exit 127 with a one-line
+  hint, never a silent failure.
+- Secrets: `~/.config/secrets/hf_token`, read with `tr -d '\n\r '`, only when the file is readable
+  and `HF_TOKEN` is unset (the export of `programming.nix` is interactive-only — a desktop launch
+  has none) and what the file holds is not empty; never in the store, never printed.
+- Desktop entries as `modules/apps/file-manager.nix` and `home/artcraft/default.nix` build them:
+  `pkgs.makeDesktopItem` with `exec = "${pkgs.ghostty}/bin/ghostty -e …"`, in `home.packages` (the
+  per-user profile links `/share/applications`).
+- Docs: `CLAUDE.md` is the file map. `README.md` and `DEV-ENVIRONMENTS.md` do not change (no
+  template, no ingestion change).
+- The gate after every flake step (CLAUDE.md, order 1–5). The builder stops before `omni-apply`
+  and the commit.
+
+## Steps
+
+- [x] 1 — `home/unsloth.nix` (new, complete) and the two additions in `home/default.nix`.
+  Verified 2026-12-28: gates 2–4 passed; every verify below held, except that the desktop file is
+  found with `find -L` (plain `find` does not follow the result symlink). `excludeShellChecks =
+  [ "SC1091" ]` on the launcher: build-time shellcheck refused to follow `. studio.conf`, a file
+  the installer writes at run time. One `desktop-file-validate` hint — two main categories
+  (`Development;Science`, the vendor's own list) — kept on purpose.
+  Options: `enable`; `studioHome` (default `${config.home.homeDirectory}/.local/share/unsloth-studio`);
+  `port` (default 8888); `hfHome` (`nullOr str`, default null → unset → Studio's
+  `~/.cache/huggingface`). Derived: `venv = "${cfg.studioHome}/unsloth_studio"`,
+  `exe = "${venv}/bin/unsloth"`.
+  `unsloth-studio` (`runtimeInputs = [ pkgs.coreutils pkgs.stdenv.cc pkgs.gnumake ]`): the guard
+  (exit 127 + the hint); source `$studioHome/share/studio.conf` when it is readable — read lines
+  2074–2115 of the saved installer first and keep this only if the file holds nothing but
+  assignments and exports; `export UNSLOTH_STUDIO_HOME`, `UNSLOTH_LLAMA_CPP_PATH` (if unset →
+  `$studioHome/llama.cpp`), `TRITON_LIBCUDA_PATH`, the idempotent `LD_LIBRARY_PATH` (the `case` of
+  `strata.nix`), `HF_HOME` when `hfHome` is set, the guarded `HF_TOKEN`; a first argument
+  `gpu-check` → `exec "$venv/bin/python" ${../templates/llm/scripts/gpu_check.py}`; anything else
+  → `exec "$exe" studio -p ${toString cfg.port} "$@"`. The port comes from the option (a second
+  `-p` on the command line would be a duplicate).
+  `unsloth-studio-install` (`runtimeInputs = [ pkgs.bash pkgs.coreutils pkgs.curl pkgs.git ]`, `sh`
+  included): refuse root;
+  `mkdir -p` the home; export `UNSLOTH_STUDIO_HOME`, `UNSLOTH_LLAMA_CPP_PATH="$studioHome/llama.cpp"`
+  (so the prebuilt engine lands inside it, not under `~/.unsloth`), `UNSLOTH_SKIP_AUTOSTART=1`,
+  `UV_HTTP_TIMEOUT=600`; a comment on why cmake and compilers stay off PATH;
+  `curl -fsSL https://unsloth.ai/install.sh | sh`; then the two next commands. The caller's
+  environment passes through (`UNSLOTH_PYTHON`, …).
+  Desktop: `unsloth-studio-desktop` (`writeShellApplication`, `runtimeInputs = [ pkgs.coreutils ]`):
+  `_status=0; "$wrapper" "$@" || _status=$?`; print the status when it is not 0;
+  `read -r -p "Press Enter to close this window…" _ || true`; `exit "$_status"`. Then
+  `pkgs.makeDesktopItem { name = "unsloth-studio"; desktopName = "Unsloth Studio"; comment = "Fine-tune
+  local LLMs in the browser (on demand)"; exec = "${pkgs.ghostty}/bin/ghostty -e
+  ${unslothStudioDesktop}/bin/unsloth-studio-desktop"; categories = [ "Development" "Science" ]; }`
+  — no icon (the vendor's lives in the venv, after the install).
+  In `home/default.nix`: `./unsloth.nix # ★ Unsloth Studio — launcher + installer helper + app-menu entry (programs.unsloth-studio)`
+  after `./strata.nix`; `programs.unsloth-studio.enable = true;` with a short comment block after
+  the Strata one.
+  - verify: gate 2 → `all checks passed!`; gate 3 into `/tmp/opencode/unsloth/result`;
+    `ls $(nix eval --raw .#nixosConfigurations.nixos-btw.pkgs.stdenv.cc)/bin | grep -cx 'cc\|ld\|as'` → 3
+    (else add `pkgs.binutils` after `pkgs.stdenv.cc`);
+    `nix-store -qR /tmp/opencode/unsloth/result | grep -c unsloth-studio` → ≥ 3;
+    `find /tmp/opencode/unsloth/result -name unsloth-studio.desktop` → one hit, its `Exec` naming
+    ghostty; `/tmp/opencode/unsloth/result/etc/profiles/per-user/nikos/bin/unsloth-studio; echo $?`
+    → the two hint lines and `127`; gate 4 — added: the three derivations, `stdenv.cc`, `gnumake`;
+    removed: nothing.
+- [x] 2 — `CLAUDE.md`: the file-map row after `home/strata.nix`; `unsloth.nix` in the `home/`
+  siblings list of layer 3 and as a bullet after the `strata.nix` one.
+  - verify: gate 2; `grep -n 'unsloth' CLAUDE.md` → the three places;
+    `for p in $(grep -o 'home/[a-z-]*\.nix' CLAUDE.md | sort -u); do test -e "$p" || echo "MISSING $p"; done`
+    → nothing.
+- [x] 3 — The reviewer on `git -C ~/.omni-nix diff --cached` (gate 5), then the report. The builder
+  stops here.
+  - Reviewed 2026-12-28: no blockers, no should-fix. Four nits applied: `pkgs.bash` in the
+    install helper's `runtimeInputs` (the installer is a POSIX script run through `sh`),
+    `HF_TOKEN` exported only when the file holds one, the `./unsloth.nix` import comment aligned
+    with the other `★` lines, and the `CLAUDE.md` sentence about cmake hedged. Gates 2–4 re-run
+    on the final tree → `all checks passed!`, toplevel built, closure diff unchanged in
+    substance (the four derivations + `gnumake`; nothing removed).
+
+## Tests / verification
+
+- The gate (2–5) after each flake step, with the commands above.
+- Before the install: the wrapper's exit-127 path; the desktop file's `Exec`; no path under
+  `~/.unsloth`, `~/.local/bin` or `~/.local/share/applications` is written by the flake.
+- After the install (the user's): A3's six PASS lines (`unsloth-studio gpu-check | grep -c '^PASS'`
+  → 6); `ss -ltn | grep ':8888'` → `127.0.0.1:8888` while `unsloth-studio` runs; a 60-step QLoRA on
+  `unsloth/Qwen2.5-1.5B-Instruct` reaches "completed" in the UI.
+
+## Out of scope
+
+- Any removal on disk (the user's choice today); the old `$HOME` copy on INLAND deserves its own
+  look.
+- The template back-port (`HF_HOME`, `LLAMA_CPP_SRC`) — open item R2, its own plan.
+- A systemd unit for Studio (the installer's or ours); `--secure` (a Cloudflare tunnel); exposing
+  Studio on the LAN.
+- Strata, llm-gateway and the Ollama configuration; Unsloth Desktop (the `.deb` / Tauri app); the
+  flatpak.
+
+## Risks / open questions
+
+- NixOS is not a distro the installer supports: its apt-get branch is skipped (fine) and astral's uv
+  runs through nix-ld (on). The installer probes the NVIDIA libraries with whatever `python3` is
+  on PATH (2719, 2809). If it picks the wrong wheel family, the escape hatches are
+  `UNSLOTH_NVIDIA_LIBRARY_PROBE=0` and `UNSLOTH_TORCH_INDEX_URL`.
+- Triton JIT inside Studio's venv, against a uv Python with the Nix `cc` wrapper: the `#llm`
+  project proved the same env on this GPU; `gpu-check` is the proof for Studio's venv.
+- The vendor launcher (`share/launch-studio.sh`) is bypassed. The wrapper sets the same variables
+  and sources the same `studio.conf`; what it skips is the lock and health wait. Should a later
+  installer move things, the wrapper's fallbacks (the derived `exe`, `$studioHome/llama.cpp`) hold.
+- The installer is a moving URL. To pin a version:
+  `uv pip install --python "$studioHome/unsloth_studio/bin/python" --reinstall --no-deps "unsloth==VERSION"`.
+- The closure grows by a C compiler and make — scoped to the wrapper. Measured 2026-12-28: the
+  compiler (`stdenv.cc`) was already in the system closure; only `gnumake` (~1 MiB) and the scripts
+  are new.
+- Port 8888 is free today; `programs.unsloth-studio.port` moves it.
+- The first run downloads about 10 GB into `~/.local/share/unsloth-studio` (1.5 T free), and
+  models go to `~/.cache/huggingface` on `/` — INLAND is not used unless `hfHome` says so.
+- `~/.cache/uv` is shared by nixpkgs' uv 0.13.10 and Studio's astral uv 0.13.5. The cache format
+  is versioned; `UNSLOTH_ISOLATE_UV_CACHE` exists should a conflict show.
+- Open question: does `unsloth studio` open the browser by itself? (`UNSLOTH_SKIP_AUTOSTART` is an
+  installer option.) The first run answers it; the URL is printed either way.
+
+## After the plan (user)
+
+- [ ] `omni-apply`.
+- [ ] `unsloth-studio-install` — about 10 GB: astral's uv, Python 3.13, the CUDA torch wheels,
+  Unsloth. It ends without starting anything.
+- [ ] `unsloth-studio gpu-check` — six PASS lines (A3).
+- [ ] `unsloth-studio` → http://127.0.0.1:8888 → create the password. `HF_TOKEN` is passed from the
+  secret; Settings → General is where a gated model would want it.
+- [ ] Day 1: Train → `unsloth/Qwen2.5-1.5B-Instruct` (downloaded once to `~/.cache/huggingface`,
+  about 3 GB — or add `/mnt/INLAND-500GB/tune-models/.cache/huggingface` as a custom folder in the
+  picker) → dataset
+  `/mnt/INLAND-500GB/tune-models/qwen2.5_1.5b/data/network_sample.jsonl` → the defaults, 60
+  steps → Run.
+- [ ] The app-menu entry "Unsloth Studio", once: a ghostty window, and it stays open after Ctrl-C.
+- [ ] Commit this plan's files (by path — `home/artcraft/versions.json` is not among them).
+- [ ] Move this section to `docs/plan-archive.md` when done; open item R2 stays in the ledger.
