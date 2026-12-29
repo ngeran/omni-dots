@@ -32,6 +32,18 @@ Builder-side:
   `/mnt/INLAND-500GB/hugging_face` (new downloads), so the old models leave `hf`'s and Studio's
   view at the next switch — fold the old cache into the new one, point `HF_HOME` at the old one,
   or keep two: the user's call, then a plan.
+- [ ] R4 `omni-update` (`home/default.nix`) updates nothing while `~/.config/quickshell` is dirty,
+  and its update step still exits 0. Its `nix flake update` is the bare form; a dirty `git+file://`
+  input counts as unlocked, so Nix skips the whole lock file (`warning: not writing lock file of
+  flake '…omni-nix' because it has an unlocked input ('…quickshell')`) — not just velocity's pin, as
+  the comment above the alias assumes — and the `&&` switch then rebuilds the old lock. Seen
+  2026-12-29 (14 s, lock byte-identical to HEAD) and reproduced the same day on a toy flake under
+  Nix 2.35.6: dirty input → exit 0, no lock written; clean input → the lock is written. Until fixed:
+  commit in quickshell first, or update by name from the repo root —
+  `nix flake update claude-code home-manager netwatch nixos-hardware nixpkgs nixvim opencode rust-anything stylix`,
+  then `omni-apply` (that form moved 15 nodes on 2026-12-29; it leaves velocity's pin alone — fine,
+  the switch overrides it anyway). The fix is a small plan: name every input except `velocity` in
+  the alias, or stop on a dirty velocity tree.
 
 User-side (eyes):
 
@@ -2401,3 +2413,315 @@ Session scope: the `hf` CLI, the cache location for the whole session, Studio on
   2026-12-28 — `download exit: 0`, 16 GB, checked by the builder; see Tests.)
 - [ ] In Studio: the model picker shows Qwen3-8B under the HF cache (A5).
 - [ ] Commit this plan's files by path; move this section to `docs/plan-archive.md` when done.
+
+---
+
+# PLAN — R2: the fine-tuning pipeline back-ported into the `#llm` template, `SSL_CERT_FILE` in
+its shell (`nixos-btw`)
+
+Status: **planned, not built** (2026-12-29). Written in the session that closed the
+skills-pipeline plan and recorded R4, at the owner's request ("approved"); the exploration was
+read-only and nothing under `templates/` has been touched. The `plan` agent did not write this
+section, so the ledger's A1/A2 Eyes item is not proven by it. Approved by the owner the same
+day ("recommendations"): the six open questions are decided as recommended, and the build is a
+fresh `build` session's (steps 0–8).
+
+Date: 2026-12-29
+Session scope: `templates/llm` (`flake.nix`, `justfile`, `README.md`, `.gitignore`, `scripts/`)
+and `DEV-ENVIRONMENTS.md` §LLM. R4 stays open in the ledger; R3 is not decided here.
+
+## Open questions
+
+Decided by the owner on 2026-12-29 ("recommendations"): all six as recommended — the steps
+below assume exactly that.
+
+1. `HF_HOME` — **not back-ported** (recommended). The project's export of
+   `/mnt/INLAND-500GB/tune-models/.cache/huggingface` predates the session-wide `HF_HOME`
+   (2026-12-28, `modules/apps/programming.nix`), which this shell inherits; the banner prints
+   it. A project that wants its own cache exports it in its own `flake.nix`.
+2. The `llama-cpp` binary package — **not added** (recommended). The pipeline never calls
+   `llama-quantize`: `convert_hf_to_gguf.py` quantises itself (`--outtype q8_0`) and puts the
+   source tree's `gguf-py` on its own `sys.path`. Only `LLAMA_CPP_SRC` goes in.
+3. The scripts — **both back-ported, as generic defaults** (recommended): base model
+   `Qwen/Qwen2.5-1.5B-Instruct`, knobs `model`, `tag`, `template`, `system` in the justfile,
+   `--tag` required in `export_ollama.py`, the SHA check only for the vendored Qwen2.5 pair.
+4. Sample data — **none shipped** (recommended); the default dataset path is `data/train.jsonl`
+   and the README shows the format. The personal 21 chats stay in the project.
+5. The real run — **the builder runs the pipeline once** in a scratch project under
+   `/tmp/opencode/r2-plan/` (recommended: ~15 min on the GPU, ~9 GB scratch, one ~3 GB download
+   of the base model into the session cache). "No" moves step 6 to After the plan.
+6. `smoke-test` — **included**, with a neutral prompt (recommended); user-run, needs Ollama.
+
+## Goal
+
+- A project started with `nix flake init -t ~/.omni-nix#llm` runs `just train` → `just export`
+  → `just ollama-import` → `just smoke-test` with nothing copied by hand.
+- The stdlib (`urllib`) opens an HTTPS URL from the venv in that shell — the CA-bundle gap the
+  Unsloth Studio plan found (its step 4).
+
+## Inputs / outputs and an example
+
+- In: a JSONL file of chats, one per line —
+  `{"messages": [{"role": "user", "content": "…"}, {"role": "assistant", "content": "…"}]}`.
+  Out: `outputs/lora` and `outputs/merged` (`just train`); `outputs/gguf/<tag>-q8_0.gguf` and
+  `outputs/Modelfile` (`just export`); an Ollama model `<tag>` (`just ollama-import`).
+- The bug half, in the template's shell today (reproduced 2026-12-29 with the venv's CPython
+  3.12, OpenSSL 3.5.7):
+  `python -c "import urllib.request; urllib.request.urlopen('https://huggingface.co')"` →
+  `URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to
+  get local issuer certificate (_ssl.c:1010)>`. Expected: exit 0.
+
+## Acceptance criteria
+
+- [ ] A1 In a project generated from the template, the call above succeeds inside the shell; a
+  `SSL_CERT_FILE` the caller already set is kept verbatim (`SSL_CERT_FILE=/x` stays `/x`).
+- [ ] A2 `just train --dry-run` on a valid dataset prints the plan and exits 0; one invalid row
+  → one `error:` line and exit 1.
+- [ ] A3 `$LLAMA_CPP_SRC/convert_hf_to_gguf.py` exists in the shell and `llama-quantize` is not
+  on PATH; `uv.lock`, `flake.lock`, `pyproject.toml` and `scripts/gpu_check.py` stay
+  byte-identical to `a3a0516`.
+- [ ] A4 The real run (step 6): `just gpu-check` → six PASS lines; `just train` writes
+  `outputs/lora` and `outputs/merged`; `just export` writes `outputs/gguf/<tag>-q8_0.gguf` and
+  `outputs/Modelfile` (`FROM <absolute gguf>`, `TEMPLATE`, `SYSTEM`, two `PARAMETER` lines).
+- [ ] A5 `just ollama-import` is `ollama create <tag> -f outputs/Modelfile`; `just smoke-test`
+  ends `smoke test  OK` (user-run; needs Ollama).
+- [ ] A6 `templates/llm/README.md` and `DEV-ENVIRONMENTS.md` §LLM name `SSL_CERT_FILE`,
+  `LLAMA_CPP_SRC` and the four recipes; "six PASS" stays; no `ngeran`, `network_sample` or
+  `tune-models` anywhere in `templates/llm`.
+- [ ] A7 `nix flake check` passes and the closure diff is 0 added / 0 removed (template-only:
+  `templates.llm` is a `path`, not in the system closure; `gpu_check.py` is, and is untouched).
+
+## Background (2026-12-29)
+
+- The template is the shell half of what `/mnt/INLAND-500GB/tune-models/qwen2.5_1.5b` (the
+  qwen2.5 project) became on 2026-12-12: five exported variables, a `train` / `export` /
+  `ollama-import` pipeline in its justfile, two parameterised scripts and a vendored Ollama
+  template + system pair. Its `pyproject.toml`, `flake.lock` and `uv.lock` are identical to the
+  template's — the back-port adds no dependency.
+- The CA-bundle gap: uv's managed Python (python-build-standalone) looks for
+  `/etc/ssl/cert.pem`, which NixOS has not; the stdlib fails while `uv`, `requests` and `curl`
+  find a bundle by themselves. Same fix as `home/unsloth.nix`: `SSL_CERT_FILE`, kept when set.
+- `convert_hf_to_gguf.py` in the pinned llama.cpp source quantises with `--outtype` and
+  inserts `gguf-py` from its own tree (line 15) — verified 2026-12-29 in the project's shell.
+- The proof runs in a scratch project, `/tmp/opencode/r2-plan/llm`: a git repo with the
+  template's files tracked. The template's own README rule: an untracked `path:` flake copies
+  the whole tree, `.venv` included, into the store.
+
+## Constraints
+
+- No new package in the shell and no new Python package: `uv.lock`, `flake.lock` and
+  `pyproject.toml` are unchanged; the one new store input is `pkgs.llama-cpp.src` (the source
+  tree, reached through `LLAMA_CPP_SRC`).
+- `scripts/gpu_check.py` untouched (`home/unsloth.nix:126` reads it).
+- Personal names and data stay out of the template; the qwen2.5 project is not edited.
+- The template's nixpkgs pin is not bumped here; R3 (one cache or two) is not decided here.
+
+## Files to touch
+
+| File | Change |
+|---|---|
+| `templates/llm/flake.nix` | header sentence; two why-comments; the `SSL_CERT_FILE` and `LLAMA_CPP_SRC` exports; one banner line |
+| `templates/llm/.gitignore` | the project's block: `/outputs/`, `/.cache/`, `*.gguf`, `*.safetensors`, `*.bin`, `__pycache__/` |
+| `templates/llm/scripts/ollama/qwen2.5-1.5b.template`, `qwen2.5-1.5b.system` | copied byte for byte from the project (the vendored Ollama blobs) |
+| `templates/llm/scripts/train.py` | copied from the project; five personal or model-specific passages generalised, same line count |
+| `templates/llm/scripts/export_ollama.py` | copied; `--tag` required, `--template` / `--system` added, SHA check for the vendored pair only |
+| `templates/llm/justfile` | knobs `model`, `tag`, `template`, `system`; recipes `train`, `export`, `ollama-import`, `smoke-test` |
+| `templates/llm/README.md` | rewritten (complete file): the five variables, the `HF_HOME` note, the pipeline, the layout |
+| `DEV-ENVIRONMENTS.md` | §LLM: steps 4–6 in the block, the note names the two new variables |
+| `PLAN.md` | this section; R2's box in "Open items carried over" ticked with a result line when built |
+
+## Conventions
+
+Copied from existing code in this repo; nothing invented.
+
+1. The template's `flake.nix` is the project's own: a header banner comment; one `export` per
+   failure mode in `shellHook`, each with its why-comment above (the GPU-wiring block there).
+2. The `SSL_CERT_FILE` line is the one in `home/unsloth.nix`
+   (`export SSL_CERT_FILE="''${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"`, escaped for
+   a `''` string the same way): the system bundle, not `pkgs.cacert`, for the reason in that
+   file's header; kept when already set.
+3. The scripts keep the project's structure: `# SECTION: …` banners, one `error:` line per
+   user-fixable problem through a `RuntimeError` subclass, argparse defaults visible in
+   `--help` (the project's `train.py` and `export_ollama.py`).
+4. The justfile keeps `set shell := ["bash", "-c"]`, a comment line above each recipe and the
+   knobs as variables at the top (the project's justfile; the template's `sync`, `gpu-check`).
+5. Markdown matches each file: the template README's `| Variable | Value | Without it |` table
+   and its bash blocks; `DEV-ENVIRONMENTS.md` §LLM's numbered block and blockquote note. Prose
+   wraps at about 78 columns; existing lines are not reflowed.
+6. Ledger: a box is ticked only when its verify line passed, with a dated result line under it.
+7. No nixfmt. Stage by path (`git -C ~/.omni-nix add <files>`); the commit is the user's.
+8. The gate is `CLAUDE.md` "The check" 1–5 with the velocity override; template files are not
+   in the system closure, so gate 4 is expected to show 0 added / 0 removed.
+
+## Steps
+
+The scratch shell every verify uses — `S=/tmp/opencode/r2-plan/llm`, `T=~/.omni-nix/templates/llm`,
+`P=/mnt/INLAND-500GB/tune-models/qwen2.5_1.5b`; after every template edit
+`cp -r $T/. $S/ && git -C $S add -A` (step 0 creates it). Each step names its seam; a build
+that loads `tdd` does not stop to ask for it (the `AGENTS.md` rule of 2026-12-29).
+
+#### 0. The scratch project (no template change)
+
+- [ ] 0 — `mkdir -p /tmp/opencode/r2-plan && cp -r $T $S && git -C $S init -q &&
+  git -C $S add -A && cd $S && nix develop -c uv sync` (the venv from `uv.lock`; about a
+  minute). Then the red state of the bug:
+  `nix develop -c .venv/bin/python -c "import urllib.request; urllib.request.urlopen('https://huggingface.co', timeout=20)"`
+  → `URLError … CERTIFICATE_VERIFY_FAILED`, exit 1.
+  - verify: `cd $S && nix develop -c .venv/bin/python -c "import ssl; print(ssl.get_default_verify_paths().cafile)"` → `None`
+  - Seam: the stdlib TLS fetch — red here, green after step 1.
+
+#### 1. `templates/llm/flake.nix` — `SSL_CERT_FILE` and `LLAMA_CPP_SRC`
+
+- [ ] 1 — Header (lines 6–8): "the three variables that let a `uv` venv reach the NVIDIA
+  driver" → "the variables that let a `uv` venv reach the NVIDIA driver, verify HTTPS
+  certificates and find llama.cpp's GGUF converter". GPU-wiring block: "so three variables are
+  exported here" → "so these variables are exported here", then two why-comments in the
+  block's style — `SSL_CERT_FILE`: python-build-standalone looks for `/etc/ssl/cert.pem`,
+  which NixOS has not; `urllib` fails every HTTPS request while uv, requests and curl find a
+  bundle by themselves; kept when already set. `LLAMA_CPP_SRC`: `just export` runs
+  `convert_hf_to_gguf.py` from the pinned source tree in the store — no clone, nothing to
+  compile, no pip package. In `shellHook`, after `UV_HTTP_TIMEOUT`:
+  `export SSL_CERT_FILE="''${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"` and
+  `export LLAMA_CPP_SRC="${pkgs.llama-cpp.src}"`. Banner: after the version lines, one line
+  `HF_HOME    ''${HF_HOME:-<unset>}`. Nothing else moves.
+  - verify: `cp -r $T/. $S/ && git -C $S add -A && cd $S && nix develop -c .venv/bin/python -c "import urllib.request; urllib.request.urlopen('https://huggingface.co', timeout=20); print('tls ok')"` → `tls ok`, exit 0
+  - verify: `cd $S && nix develop -c bash -c 'echo "$SSL_CERT_FILE"; test -f "$LLAMA_CPP_SRC/convert_hf_to_gguf.py" && echo converter-ok; command -v llama-quantize || echo no-llama-quantize; echo "HF_HOME=$HF_HOME"'` → `/etc/ssl/certs/ca-certificates.crt`, `converter-ok`, `no-llama-quantize`, `HF_HOME=/mnt/INLAND-500GB/hugging_face`
+  - verify: `cd $S && SSL_CERT_FILE=/x nix develop -c 'echo $SSL_CERT_FILE'` → `/x`
+  - Seam: the stdlib TLS fetch (red in step 0 → green here); the caller's `SSL_CERT_FILE` kept.
+
+#### 2. `.gitignore` and the vendored Ollama pair
+
+- [ ] 2 — Append to `templates/llm/.gitignore` the project's block (its lines 11–19):
+  `# Fine-tuning checkpoints, merged weights, GGUFs, and local caches.`, `/outputs/`, `/.cache/`,
+  `*.gguf`, `*.safetensors`, `*.bin`, a blank line, `# Python bytecode caches.`, `__pycache__/`.
+  Copy `scripts/ollama/qwen2.5-1.5b.template` and `scripts/ollama/qwen2.5-1.5b.system` byte for
+  byte from the project.
+  - verify: `sha256sum templates/llm/scripts/ollama/*` → `eb4402837c7829a690fa845de4d7f3fd842c2adee476d5341da8a46ea9255175  …template` and `66b9ea09bd5b7099cbb4fc820f31b575c0366fa439b08245566692c6784e281e  …system`
+  - verify: `diff -r templates/llm/scripts/ollama $P/scripts/ollama && echo same` → `same`
+  - Seam: the two hashes are the ones `export_ollama.py` checks.
+
+#### 3. `templates/llm/scripts/train.py`
+
+- [ ] 3 — Copy the project's `train.py`; generalise exactly five passages, keeping the line
+  count: line 1 docstring ("a Qwen2.5-Instruct model on local chat data" → "a chat model on
+  local data"); lines 4–5 examples (`data/network_sample.jsonl` → `data/train.jsonl`);
+  lines 52–53 ("the standard LoRA target set for Qwen2." → "… the standard LoRA target set of
+  Qwen2/Qwen3 and Llama-style models; another architecture lists its own names here."); line
+  199 argparse description (as line 1); lines 242–244 (drop the project's history, keep the
+  lesson: a small dataset packed into a handful of rows is one step with `learning_rate` 0 and
+  a merged model equal to the base — which is why `packing=False`); lines 298–299 ("a 1.5B
+  model fits in VRAM at full precision" → "16-bit needs about 2 bytes per weight: 3 GB for a
+  1.5B model, so a 7B one does not fit a 16 GB card"). No other change.
+  - verify: `diff $P/scripts/train.py templates/llm/scripts/train.py | rg '^[0-9]'` → hunks only at 1–5, 52–53, 199, 242–244, 298–299 (five hunks)
+  - verify: `rg -n 'ngeran|network_sample|tune-models|21 (sample|chats)' templates/llm/scripts/train.py` → no output
+  - Seam: `--dry-run`, run with the justfile in place (step 5).
+
+#### 4. `templates/llm/scripts/export_ollama.py`
+
+- [ ] 4 — Copy; `--tag` becomes `required=True` (the personal default goes); add `--template`
+  (Path, default `TEMPLATE_PATH`) and `--system` (Path, default `SYSTEM_PATH`); the SHA check
+  applies when the path is the vendored one, a user's own file is read as written (one helper,
+  `read_asset(path, vendored_path, vendored_sha256)`); docstring lines 9–10 and 17–20 say so;
+  the `-agent` comment reads "the stock `-agent` models in `modules/ollama.nix` of the flake
+  this template comes from". No other change.
+  - verify: `diff $P/scripts/export_ollama.py templates/llm/scripts/export_ollama.py | rg '^[0-9]'` → hunks only in the docstring, the constants, the asset reader, `main`
+  - verify: `cp -r $T/. $S/ && git -C $S add -A && cd $S && env -u LLAMA_CPP_SRC .venv/bin/python scripts/export_ollama.py --tag x; echo "exit $?"` → `error: LLAMA_CPP_SRC is not set — run this inside the devShell (…)`, `exit 1`
+  - Seam: the `LLAMA_CPP_SRC` guard. The merged-model guard is run after step 5.
+
+#### 5. `templates/llm/justfile`
+
+- [ ] 5 — Header: the pipeline line from the project ("The pipeline, in order: just train →
+  just export → just ollama-import; `just smoke-test` runs all three"). Knobs after
+  `set shell`, with a comment: `model := "Qwen/Qwen2.5-1.5B-Instruct"`,
+  `tag := "qwen2.5-1.5b-tuned"`, `template := "scripts/ollama/qwen2.5-1.5b.template"`,
+  `system := "scripts/ollama/qwen2.5-1.5b.system"`. Recipes, a comment line each:
+  `train dataset="data/train.jsonl" epochs="1" *more:` →
+  `uv run python scripts/train.py --model {{model}} --dataset {{dataset}} --epochs {{epochs}} {{more}}`;
+  `export:` → `uv run python scripts/export_ollama.py --tag {{tag}} --template {{template}} --system {{system}}`;
+  `ollama-import:` → `ollama create {{tag}} -f outputs/Modelfile`; `smoke-test:` = the
+  project's shebang recipe with a neutral prompt ("In one sentence, what does a firewall do?").
+  `sync` and `gpu-check` unchanged.
+  - verify: `cp -r $T/. $S/ && git -C $S add -A && cd $S && nix develop -c just --list` → `sync`, `gpu-check`, `train`, `export`, `ollama-import`, `smoke-test`
+  - verify: `cd $S && nix develop -c just --dry-run train export ollama-import | cut -c1-160` → the three commands, with `--model`, `--tag`, `--template`
+  - verify: `cd $S && nix develop -c just export; echo "exit $?"` → `error: …/outputs/merged is not a merged model — run `just train` first`, `exit 1`
+  - Seam: `--dry-run` on a good and a bad row (run in step 6, once the dataset exists).
+
+#### 6. The real run, once (question 5)
+
+- [ ] 6 — `nvidia-smi` first; ask before anything else if the GPU is busy. Write
+  `$S/data/train.jsonl`: 8 synthetic two-turn chats made up by the builder (generic Q&A; not
+  shipped). In the shell: `just gpu-check` → six PASS lines; `just train` (1 epoch) → the
+  adapter and the merged model under `outputs/`; `just export` →
+  `wrote …/outputs/gguf/qwen2.5-1.5b-tuned-q8_0.gguf (… GiB)`, `wrote Modelfile`.
+  - verify: `cd $S && nix develop -c just train --dry-run` → the plan, exit 0
+  - verify: `printf '%s\n' '{"messages": [{"role": "user", "content": "hi"}]}' > /tmp/opencode/r2-plan/bad.jsonl && cd $S && nix develop -c just train /tmp/opencode/r2-plan/bad.jsonl 1 --dry-run; echo "exit $?"` → one `error:` line, `exit 1`
+  - verify: `ls $S/outputs/gguf/*.gguf $S/outputs/Modelfile && head -n 2 $S/outputs/Modelfile | cut -c1-100` → the GGUF, then `# Generated by scripts/export_ollama.py — edit that script, not this file.` and `FROM /tmp/opencode/r2-plan/llm/outputs/gguf/qwen2.5-1.5b-tuned-q8_0.gguf`
+  - Seam: the pipeline end to end, with `llama-quantize` absent on purpose.
+
+#### 7. Docs
+
+- [ ] 7 — `templates/llm/README.md` rewritten as a complete file: intro; "What the shell sets,
+  and why" with five rows and an `HF_HOME` paragraph (inherited on this machine, default
+  elsewhere, a project's own export in its `flake.nix`); Deps (as today); First run (as today,
+  `.gitignore README.md` added to the `git add` line, then `just train --dry-run`); "Fine-tuning
+  pipeline" — the project's diagram and bullets: data format, train, steps, export,
+  ollama-import with the `namei -l` note, smoke-test, stop Ollama before a real run; Layout;
+  the footer pointer. `DEV-ENVIRONMENTS.md` §LLM: the block gets steps 4–6 (`just train`,
+  `just export`, `just ollama-import`), the blockquote names `SSL_CERT_FILE` and
+  `LLAMA_CPP_SRC`; "six PASS" stays; no other line of the file moves.
+  - verify: `rg -c 'SSL_CERT_FILE|LLAMA_CPP_SRC' templates/llm/README.md templates/llm/flake.nix DEV-ENVIRONMENTS.md` → at least `1` in each
+  - verify: `! rg -q 'three variables' templates/llm DEV-ENVIRONMENTS.md && rg -c 'six PASS' templates/llm/README.md DEV-ENVIRONMENTS.md` → at least `1` in each
+  - verify: `! rg -q 'ngeran|network_sample|tune-models' templates/llm -g '!uv.lock' && echo clean` → `clean`
+  - verify: `git -C ~/.omni-nix status --short -- templates/llm/uv.lock templates/llm/flake.lock templates/llm/pyproject.toml templates/llm/scripts/gpu_check.py` → no output (the four are untouched); `git -C ~/.omni-nix status --short` → only the plan's files
+  - Seam: the name and identity checks.
+
+#### 8. The gate, the ledger, the review
+
+- [ ] 8 — `git -C ~/.omni-nix add templates/llm DEV-ENVIRONMENTS.md` (then `PLAN.md` once its
+  boxes are ticked). Gate 2–4 with the velocity override; the reviewer on the staged diff
+  (gate 5); tick this section's boxes and A1–A7 with result lines, tick R2 in "Open items
+  carried over" with one.
+  - verify: `nix flake check --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1"` → `all checks passed!`
+  - verify: `mkdir -p /tmp/opencode/r2-plan && nix build --override-input velocity "git+file:///home/nikos/.config/quickshell?dirty=1" .#nixosConfigurations.nixos-btw.config.system.build.toplevel -L -o /tmp/opencode/r2-plan/result` → exit 0
+  - verify: the closure diff (`nix path-info -r` on both, sorted) → `comm -13 old new` and `comm -23 old new` both empty
+  - verify: gate 5 → the reviewer reports no blocker open
+  - The builder stops here.
+
+## Tests / verification
+
+- The per-step seams above, each run in the scratch shell; step 6 is the end-to-end proof.
+- Gate 1–5 on the staged tree; the closure diff is expected to be empty (template-only).
+- Not automated, the user's: `just ollama-import` and `just smoke-test` in a project on INLAND
+  (Ollama runs as its own user: `namei -l outputs/gguf/<file>` must show `x` for others on
+  every directory); a fresh `nix flake init -t ~/.omni-nix#llm` from another directory.
+- No `omni-apply` is needed for the template itself (`nix flake init -t` reads the tracked
+  files) and `DEV-ENVIRONMENTS.md` is deployed nowhere. Rollback:
+  `git -C ~/.omni-nix checkout a3a0516 -- templates/llm DEV-ENVIRONMENTS.md`.
+
+## Out of scope
+
+- R3 (one Hugging Face cache or two): the run adds `models--unsloth--Qwen2.5-1.5B-Instruct`
+  (~3 GB) to the session cache, next to the project's own copy — noted for R3, not decided.
+- The qwen2.5 project itself (its `SSL_CERT_FILE`, its hardcoded `HF_HOME`): a one-line change
+  there, the owner's.
+- `modules/apps/opencode.nix`, `home/unsloth.nix`, the main `flake.nix` (the `templates.llm`
+  description), the template's nixpkgs pin, the Unsloth Studio launcher.
+
+## Risks / open questions
+
+- The real run needs the GPU for about 15 min and ~9 GB under `/tmp/opencode/r2-plan/` (209 GB
+  free); the base model (~3 GB) is downloaded once into `/mnt/INLAND-500GB/hugging_face`.
+- The pinned llama.cpp must know the base model's architecture (Qwen2 — yes). Another base
+  model is the owner's call; `model` is a knob.
+- `smoke-test`'s neutral prompt is untested until the user runs it; a `finish_reason` other
+  than `stop` fails the test by design.
+- PLAN.md carries R4 (uncommitted) and this section in one file: commit both, or split with
+  `git add -p`.
+
+## After the plan (user)
+
+- [ ] `sudo systemctl start ollama`, then in a real project (or the scratch) `just ollama-import`
+  and `just smoke-test` → `smoke test  OK` (A5); `sudo systemctl stop ollama` afterwards.
+- [ ] Delete `/tmp/opencode/r2-plan/` (~9 GB) when the proof is no longer needed.
+- [ ] Commit this plan's files by path (`templates/llm/…` by name, `DEV-ENVIRONMENTS.md`,
+  `PLAN.md`); move this section to `docs/plan-archive.md` when done.
