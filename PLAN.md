@@ -2212,7 +2212,8 @@ The builder's, as reversible module options: the Studio home `~/.local/share/uns
 Status: **built, verified and reviewed — awaiting the user's `omni-apply` and the commit**
 (2026-12-28). Steps 1–3 done in the session that wrote it; gates 2–5 passed on the staged tree
 (review: no blockers, two should-fix and two nits applied). The download of `Qwen/Qwen3-8B` was
-started the same day by the builder (see Tests), ahead of the switch.
+run the same day by the builder, ahead of the switch, and finished (`download exit: 0`, 16 GB —
+see Tests).
 
 Date: 2026-12-28
 Session scope: the `hf` CLI, the cache location for the whole session, Studio on the same path.
@@ -2275,8 +2276,15 @@ Session scope: the `hf` CLI, the cache location for the whole session, Studio on
 - [ ] A2 A new login shell: `echo $HF_HOME` → `/mnt/INLAND-500GB/hugging_face`.
   - 2026-12-28: the export is in the built `hm-session-vars.sh` (line 14); the live check is the
     user's — it needs `omni-apply` and a re-login (session variables are set at login).
-- [ ] A3 `hf download Qwen/Qwen3-8B` needs no flags; the files sit under
+- [x] A3 `hf download Qwen/Qwen3-8B` needs no flags; the files sit under
   `hugging_face/hub/models--Qwen--Qwen3-8B/`, owned by `nikos`, directories 755, files 644.
+  - 2026-12-28: the download finished (`download exit: 0`, 16 GB) under that directory, everything
+    `nikos:users`, directories 755, the small files 644. Two deviations from the wording, both
+    expected: (1) it ran before the switch, with Studio's venv `hf`, so `HF_HOME=` and
+    `SSL_CERT_FILE=` stood in front — after the re-login the nixpkgs `hf` and the session variable
+    make it flagless; (2) huggingface_hub 1.33.0 keeps the large files (the five shards, the
+    tokenizer) as symlinks into the shared store `hugging_face/hub/blobs/<2 hex>/<sha256>`, mode
+    444 there — read-only by design (Tests).
 - [x] A4 The built launcher exports `HF_HOME=/mnt/INLAND-500GB/hugging_face`, and keeps an
   inherited value.
   - 2026-12-28: built launcher line 50 `export HF_HOME="${HF_HOME:-/mnt/INLAND-500GB/hugging_face}"`;
@@ -2351,10 +2359,15 @@ Session scope: the `hf` CLI, the cache location for the whole session, Studio on
 ## Tests / verification
 
 - The gates and the step verifies above.
-- End to end: `Qwen/Qwen3-8B` downloaded 2026-12-28 by the builder with Studio's `hf` and
+- End to end: `Qwen/Qwen3-8B` download started 2026-12-28 by the builder with Studio's `hf` and
   `HF_HOME=/mnt/INLAND-500GB/hugging_face` (log `/tmp/opencode/hf/download-qwen3-8b.log`) — the
   location and the ownership are proven by that download; the switch then only adds the CLI and
   the session variable.
+- Finished the same day: `download exit: 0`, 16 GB. The five safetensors shards (15.1 GB) and
+  `tokenizer.json` are symlinks into a shared store, `hugging_face/hub/blobs/<2 hex>/<sha256>`
+  (the layout of huggingface_hub 1.33.0, Studio's venv; mode 444 there, by design — the store is
+  content-addressed and read-only); the small files are regular 644 in the model directory;
+  everything `nikos:users`, directories 755. INLAND had 210 G free afterwards.
 
 ## Out of scope
 
@@ -2381,9 +2394,7 @@ Session scope: the `hf` CLI, the cache location for the whole session, Studio on
 - [ ] `omni-apply`, then log out and in (session variables): `command -v hf` →
   `/run/current-system/sw/bin/hf` (A1, live) and `echo $HF_HOME` → `/mnt/INLAND-500GB/hugging_face`
   (A2).
-- [ ] `Qwen/Qwen3-8B` was still downloading when this was written (Tests) — check it finished:
-  `du -sh /mnt/INLAND-500GB/hugging_face/hub/models--Qwen--Qwen3-8B` (≈16 GB when complete);
-  if it stopped, `hf download Qwen/Qwen3-8B` resumes it. More models: `hf download <repo>` from
-  any new terminal.
+- [ ] More models: `hf download <repo>` from any new terminal. (`Qwen/Qwen3-8B` finished
+  2026-12-28 — `download exit: 0`, 16 GB, checked by the builder; see Tests.)
 - [ ] In Studio: the model picker shows Qwen3-8B under the HF cache (A5).
 - [ ] Commit this plan's files by path; move this section to `docs/plan-archive.md` when done.

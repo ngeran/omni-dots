@@ -16,9 +16,9 @@
   "pdfcraft": {
     "displayName": "PdfCraft",
     "repo": "storytold/pdfcraft",
-    "version": "0.23.2-nightly.20261225.51752527494.1.g5843caa8a976",
-    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261225.51752527494.1.g5843caa8a976/pdfcraft-0.23.2-nightly.20261225.51752527494.1.g5843caa8a976-linux-x86_64.AppImage",
-    "hash": "sha256-2Teo74o7vRoHMl08MwZ4HTdS2bozxkTpuHfr0q9bRb0="
+    "version": "0.23.2-nightly.20261229.52478674793.1.g82d2a9414b99",
+    "url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2-nightly.20261229.52478674793.1.g82d2a9414b99/pdfcraft-0.23.2-nightly.20261229.52478674793.1.g82d2a9414b99-linux-x86_64.AppImage",
+    "hash": "sha256-XhfuWXL+UhqU4qW7plFdHuf92QpGUjex0tkzMUTxdcQ="
   },
   "rust-anything": {
     "displayName": "rust-anything",
