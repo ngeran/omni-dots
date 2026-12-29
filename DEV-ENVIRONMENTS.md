@@ -299,13 +299,25 @@ git add flake.nix flake.lock .envrc pyproject.toml uv.lock .python-version justf
 # 3. venv from uv.lock (uv-managed Python 3.12), then prove it sees the GPU:
 uv sync
 just gpu-check       # six PASS lines: torch import, driver library, device, bf16 matmul, Triton, torch.compile
+
+# 4. fine-tune (data/train.jsonl: one chat per line; the format is in the README):
+just train data/train.jsonl 1 --dry-run   # validates the rows and prints the plan
+just train                                 # → outputs/lora (adapter) + outputs/merged
+
+# 5. merged model → GGUF + Modelfile:
+just export            # → outputs/gguf/<tag>-q8_0.gguf + outputs/Modelfile
+
+# 6. register it with a running Ollama (sudo systemctl start ollama):
+just ollama-import     # ollama create <tag> -f outputs/Modelfile — then: just smoke-test
 ```
 
 > The CUDA wheels are plain binaries, so `flake.nix` exports what a NixOS
 > terminal lacks: `LD_LIBRARY_PATH` (the driver's `libcuda.so.1`, `libstdc++`),
 > `TRITON_LIBCUDA_PATH` (Triton looks for the driver with `/sbin/ldconfig`, which
-> NixOS lacks) and `UV_HTTP_TIMEOUT` (the wheels are large). Deps come from
-> `uv` — never pip, never nixpkgs (its `torch` is CPU-only by default).
+> NixOS lacks), `UV_HTTP_TIMEOUT` (the wheels are large), `SSL_CERT_FILE` (the
+> venv's Python finds no CA bundle on NixOS) and `LLAMA_CPP_SRC` (`just export`
+> runs llama.cpp's converter from the Nix store). Deps come from `uv` — never
+> pip, never nixpkgs (its `torch` is CPU-only by default).
 > Details: `templates/llm/README.md`.
 
 ---

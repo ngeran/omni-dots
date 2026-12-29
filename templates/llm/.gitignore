@@ -7,3 +7,13 @@
 
 # Kernels Unsloth compiles into the working directory on first use.
 /unsloth_compiled_cache/
+
+# Fine-tuning checkpoints, merged weights, GGUFs, and local caches.
+/outputs/
+/.cache/
+*.gguf
+*.safetensors
+*.bin
+
+# Python bytecode caches.
+__pycache__/

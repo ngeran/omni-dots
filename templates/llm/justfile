@@ -4,8 +4,20 @@
 # devShell only: no image, no docker smoke test. Everything runs from the
 # project venv, built from pyproject.toml + uv.lock (never `pip install`).
 # The first `uv sync` downloads the wheels; later projects reuse the uv cache.
+#
+# The pipeline, in order:   just train → just export → just ollama-import
+# (`just smoke-test` runs all three and checks the reply). README.md has the
+# details, including how to start from a clean `outputs/`.
 # =========================================================================
 set shell := ["bash", "-c"]
+
+# The knobs: the base model on the Hub, the Ollama model name of the fine-tune
+# (the GGUF is named <tag>-q8_0.gguf), and the chat template and system prompt
+# that `just export` writes into outputs/Modelfile.
+model := "Qwen/Qwen2.5-1.5B-Instruct"
+tag := "qwen2.5-1.5b-tuned"
+template := "scripts/ollama/qwen2.5-1.5b.template"
+system := "scripts/ollama/qwen2.5-1.5b.system"
 
 # Build .venv from pyproject.toml + uv.lock (Python 3.12, see .python-version).
 sync:
@@ -14,3 +26,82 @@ sync:
 # Smoke-test the GPU from the venv: six checks, one PASS/FAIL line each.
 gpu-check:
     uv run python scripts/gpu_check.py
+
+# Fine-tune the base model into outputs/lora (adapter) + outputs/merged.
+# Usage: just train [dataset] [epochs] [train.py flags]
+train dataset="data/train.jsonl" epochs="1" *more:
+    uv run python scripts/train.py --model {{model}} --dataset {{dataset}} --epochs {{epochs}} {{more}}
+
+# outputs/merged -> outputs/gguf/<tag>-q8_0.gguf + outputs/Modelfile.
+export:
+    uv run python scripts/export_ollama.py --tag {{tag}} --template {{template}} --system {{system}}
+
+# Register the GGUF with the running Ollama as <tag> (needs `sudo systemctl start ollama` first).
+ollama-import:
+    ollama create {{tag}} -f outputs/Modelfile
+
+# The whole pipeline on data/train.jsonl, then one request that must end by itself.
+smoke-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! curl -fsS http://127.0.0.1:11434/api/version > /dev/null; then
+        echo "error: Ollama is not running — start it with: sudo systemctl start ollama" >&2
+        exit 1
+    fi
+    just train
+    just export
+    just ollama-import
+    ollama show "{{tag}}"
+    python3 - "{{tag}}" <<'PY'
+    import json
+    import sys
+    import urllib.error
+    import urllib.request
+
+    tag = sys.argv[1]
+    payload = {
+        "model": tag,
+        "messages": [
+            {
+                "role": "user",
+                "content": "In one sentence, what does a firewall do?",
+            }
+        ],
+        # A normal answer runs to a few hundred tokens at most, so 1024
+        # leaves room for one and still catches a reply that never ends.
+        "max_tokens": 1024,
+        "stream": False,
+    }
+    request = urllib.request.Request(
+        "http://127.0.0.1:11434/v1/chat/completions",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        # The first request also loads the model into VRAM.
+        with urllib.request.urlopen(request, timeout=600) as response:
+            body = json.load(response)
+    except urllib.error.HTTPError as error:
+        sys.exit(f"error: Ollama answered {error.code}: {error.read().decode(errors='replace')}")
+    choice = body["choices"][0]
+    reply = choice["message"]["content"]
+
+    problems = []
+    if choice["finish_reason"] != "stop":
+        problems.append(
+            f'finish_reason is "{choice["finish_reason"]}", expected "stop": '
+            "the reply was cut off at max_tokens instead of ending on its own"
+        )
+    if not reply.strip():
+        problems.append("the reply is empty")
+    if "<|im_end|>" in reply or "<|im_start|>" in reply:
+        problems.append("chat control tokens (<|im_end|> / <|im_start|>) leaked into the reply")
+
+    print(f"finish_reason  {choice['finish_reason']}")
+    print(f"reply          {reply.strip()[:300]}")
+    for problem in problems:
+        print(f"smoke test  FAILED: {problem}", file=sys.stderr)
+    if problems:
+        sys.exit(1)
+    print("smoke test  OK")
+    PY
