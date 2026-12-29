@@ -39,6 +39,7 @@ after the wipe:
 | **Secrets** | the whole `~/.config/secrets/` directory (as `secrets/` on the stick) | `zai_key` is the one `configure-claude` needs (it writes `~/.claude/settings.json` from it); the others (`nvidia_key`, `context7_key`, `llm_gateway_key`, …) are exported at shell startup or read by hand. **Copy to a USB stick / password manager** — never into a repo. Without `zai_key` Claude Code won't authenticate. |
 | **SSH keys** | `~/.ssh/` (private key `id_github`, `config`, `known_hosts`) | Needed to `git clone` your **private** repos on the new box. (Or `ssh-keygen` a new key + add the pubkey to GitHub.) |
 | **The two repo dirs** (optional but easiest) | `~/.omni-nix/` and `~/.config/quickshell/` | Copy to USB too → lets you restore **without** network during install. GitHub stays as the fallback. |
+| **Third-party skills** | the whole `~/.agents/` directory (as `agents/` on the stick) | 22 skills installed with the skills CLI (`~/.agents/skills/` + `~/.agents/.skill-lock.json`) — not in the flake: the caveman set, `archify`, `find-skills`, the `mattpocock/skills` set. One `cp -r` restores them exactly (§6 step 5); re-installing each source is the fallback. |
 | Personal/untracked | `~/` project work, `~/.config/chromium`, shell history, GPG keys | Your call. (Mind the old `~/.config/chromium` leak — never commit browser profiles.) |
 
 **Right before wiping, push both repos** so GitHub has the current state:
@@ -137,6 +138,22 @@ git clone git@github.com:ngeran/velocity.git ~/.config/quickshell
 
 # 4. First full build on the new box (long):
 omni-apply   # = sudo nixos-rebuild switch --flake ~/.omni-nix/#nixos-btw
+
+# 5. Restore the third-party skills (not in the flake). The fallback needs the
+#    first build's nodejs:
+mkdir -p ~/.agents && cp -r /run/media/usb/agents/. ~/.agents/
+ls ~/.agents/skills | wc -l    # 22 on 2026-12-29
+# Fallback without the backup — one line per source, then `npx skills check`:
+#   npx --yes skills add JuliusBrussee/caveman -g -a opencode -y --skill caveman \
+#       --skill caveman-commit --skill caveman-compress --skill caveman-help \
+#       --skill caveman-review --skill investigate-first --skill lean-build \
+#       --skill megacave --skill migration --skill safe-refactor \
+#       --skill surgical-patch --skill ultracave
+#   npx --yes skills add vercel-labs/skills -g -a opencode -y --skill find-skills
+#   npx --yes skills add archify.si -g -a opencode -y --skill archify --skill archify-pr
+#   npx --yes skills add mattpocock/skills -g -a opencode -y --skill tdd --skill code-review \
+#       --skill diagnosing-bugs --skill grilling --skill grill-me --skill writing-for-agents \
+#       --skill codebase-design
 ```
 
 Then verify (re-login if needed for the desktop to come up):
@@ -144,6 +161,8 @@ Then verify (re-login if needed for the desktop to come up):
 - **Claude gateway:** `cat ~/.claude/settings.json` shows the token (written by the
   `configure-claude` activation script from `~/.config/secrets/zai_key`). If empty,
   confirm the secret is present + `omni-apply` again.
+- **Skills:** `ls ~/.agents/skills | wc -l` → 22 (2026-12-29); the bar's SKILLS tab
+  lists them with source `agents`.
 - **Theme:** `~/.cache/theme/colors.json` reseeded by activation; bar shows the theme.
 - **Data mounts:** `ls /mnt/INLAND-500GB /mnt/WD_BLACK-500GB` (auto-mounted per the flake — only
   if those drives are connected).
@@ -167,6 +186,7 @@ storm). Ethernet (RTL8125 2.5GbE) works regardless, so wifi never blocks the ins
 - [ ] **Regenerated** `hardware-configuration.nix` for the new board (didn't reuse the committed one)
 - [ ] `nixos-install --flake …#nixos-btw` succeeded
 - [ ] Restored secrets + SSH + velocity
+- [ ] Restored the third-party skills (`~/.agents/`, 22 on 2026-12-29)
 - [ ] `omni-apply` succeeded; desktop + Quickshell up
 - [ ] Claude gateway works; data mounts present; `/persist` OK
 

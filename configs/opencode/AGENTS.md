@@ -32,3 +32,7 @@
   simplify the problem, or write that part by hand — never a fourth attempt.
 - Use the git-checkpoint, security-basics and three-strikes skills for the
   procedures.
+- Treat the approved `PLAN.md` as the spec: a `code-review` takes its
+  acceptance criteria as the Spec axis and never asks for an issue tracker,
+  and a test seam named in a step is confirmed — the `tdd` skill does not
+  stop the build to ask again.
