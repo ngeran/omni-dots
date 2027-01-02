@@ -136,6 +136,10 @@ cp -r /run/media/usb/.ssh ~/.ssh && chmod 700 ~/.ssh && chmod 600 ~/.ssh/*
 # 3. Restore the Quickshell desktop shell:
 git clone git@github.com:ngeran/velocity.git ~/.config/quickshell
 
+# 3b. Restore the skills repo (a flake input since 2027-01-02; on the non-Nix
+#     machines its install.sh does this job instead):
+mkdir -p ~/github/ngeran && git clone git@github.com:ngeran/agent-skills.git ~/github/ngeran/agent-skills
+
 # 4. First full build on the new box (long):
 omni-apply   # = sudo nixos-rebuild switch --flake ~/.omni-nix/#nixos-btw
 

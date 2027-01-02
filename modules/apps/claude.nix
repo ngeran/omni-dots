@@ -24,18 +24,19 @@ in
       cc = "claude --continue";
     };
 
-    # 3. Ingested workflow skills (adapted from efficient-vibe-coding)
-    # Deployed per-skill-dir so ~/.claude/skills/ stays a real, writable dir —
-    # it's a hybrid: plain dirs + symlinks into ~/.agents/skills/ (skills CLI).
-    # SKILL.md files are static, never written at runtime, so read-only store
-    # symlinks are safe (same rule as the fastfetch/tmux whole-dir case).
+    # 3. Workflow skills (adapted from efficient-vibe-coding), served from the
+    # agent-skills repo (flake input; the former configs/claude-skills copies
+    # are gone). Deployed per-skill-dir so ~/.claude/skills/ stays a real,
+    # writable dir — it's a hybrid: plain dirs + symlinks into ~/.agents/skills/
+    # (skills CLI). SKILL.md files are static, never written at runtime, so
+    # read-only store symlinks are safe (same rule as the fastfetch/tmux case).
     home.file = {
-      ".claude/skills/plan-first".source = ../../configs/claude-skills/plan-first;
-      ".claude/skills/verify-work".source = ../../configs/claude-skills/verify-work;
-      ".claude/skills/token-hygiene".source = ../../configs/claude-skills/token-hygiene;
-      ".claude/skills/git-checkpoint".source = ../../configs/claude-skills/git-checkpoint;
-      ".claude/skills/security-basics".source = ../../configs/claude-skills/security-basics;
-      ".claude/skills/three-strikes".source = ../../configs/claude-skills/three-strikes;
+      ".claude/skills/plan-first".source = "${inputs.agent-skills}/skills/plan-first";
+      ".claude/skills/verify-work".source = "${inputs.agent-skills}/skills/verify-work";
+      ".claude/skills/token-hygiene".source = "${inputs.agent-skills}/skills/token-hygiene";
+      ".claude/skills/git-checkpoint".source = "${inputs.agent-skills}/skills/git-checkpoint";
+      ".claude/skills/security-basics".source = "${inputs.agent-skills}/skills/security-basics";
+      ".claude/skills/three-strikes".source = "${inputs.agent-skills}/skills/three-strikes";
     };
 
     # (no config-dir seeding here — Claude Code reads ~/.claude, which the

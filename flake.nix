@@ -117,6 +117,23 @@
       # and its own nixos-unstable pin otherwise adds a third lock node.
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # -- AGENT-SKILLS (the ONE skills repo: opencode + Claude Code + skills CLI) --
+    # ngeran/agent-skills, cloned at ~/github/ngeran/agent-skills (its GitHub
+    # copy is the backup; the repo's install.sh links the clone on the other
+    # machines). A local path like velocity, NOT git+ssh: omni-apply is
+    # `sudo nixos-rebuild`, so a locked input that needs a key would be fetched
+    # as root, which has none. Not a flake, so `inputs.agent-skills` is the
+    # source tree and there is no nixpkgs to follow. modules/apps/opencode.nix
+    # and modules/apps/claude.nix link their hand-maintained skills from
+    # `skills/<name>` here (the former configs/opencode/skills and
+    # configs/claude-skills copies are gone). Nix serves the locked commit, so:
+    # edit in the clone, commit, `nix flake update agent-skills`, omni-apply,
+    # and push to keep the backup in step with what the system runs.
+    agent-skills = {
+      url = "git+file:///home/nikos/github/ngeran/agent-skills";
+      flake = false;
+    };
   };
 
   outputs = { self, nixpkgs, home-manager, stylix, nixos-hardware, claude-code, ... }@inputs: {

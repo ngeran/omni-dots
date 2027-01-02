@@ -731,18 +731,20 @@ in
       ../../configs/opencode/commands/plan.md;
     xdg.configFile."opencode/commands/ship.md".source =
       ../../configs/opencode/commands/ship.md;
+    # Hand-maintained skills, served from the agent-skills repo (flake input).
+    # File-level on purpose: the live dir stays a real dir, as before the move.
     xdg.configFile."opencode/skills/nixos/SKILL.md".source =
-      ../../configs/opencode/skills/nixos/SKILL.md;
+      "${inputs.agent-skills}/skills/nixos/SKILL.md";
     xdg.configFile."opencode/skills/astro/SKILL.md".source =
-      ../../configs/opencode/skills/astro/SKILL.md;
+      "${inputs.agent-skills}/skills/astro/SKILL.md";
     xdg.configFile."opencode/skills/quickshell/SKILL.md".source =
-      ../../configs/opencode/skills/quickshell/SKILL.md;
+      "${inputs.agent-skills}/skills/quickshell/SKILL.md";
     xdg.configFile."opencode/skills/python/SKILL.md".source =
-      ../../configs/opencode/skills/python/SKILL.md;
+      "${inputs.agent-skills}/skills/python/SKILL.md";
     xdg.configFile."opencode/skills/design-catalog/SKILL.md".source =
-      ../../configs/opencode/skills/design-catalog/SKILL.md;
+      "${inputs.agent-skills}/skills/design-catalog/SKILL.md";
     xdg.configFile."opencode/skills/diagrams/SKILL.md".source =
-      ../../configs/opencode/skills/diagrams/SKILL.md;
+      "${inputs.agent-skills}/skills/diagrams/SKILL.md";
 
     # Version-locked skill from the same flake input that builds the binary
     # (modules/apps/rust-anything.nix), so CLI flags and skill docs stay in sync.

@@ -34,7 +34,7 @@
 | `~/.config/opencode/prompts/{plan,build}.txt` | Nix HM (`xdg.configFile`) | `~/.omni-nix/configs/opencode/prompts/` |
 | `~/.config/opencode/agents/reviewer.md` | Nix HM (`xdg.configFile`) | `~/.omni-nix/configs/opencode/agents/reviewer.md` (V2 frontmatter) |
 | `~/.config/opencode/commands/{plan,ship}.md` | Nix HM (`xdg.configFile`) | `~/.omni-nix/configs/opencode/commands/` |
-| `~/.config/opencode/skills/{nixos,astro,quickshell,python,design-catalog,diagrams}/SKILL.md` | Nix HM (`xdg.configFile`) | `~/.omni-nix/configs/opencode/skills/` |
+| `~/.config/opencode/skills/{nixos,astro,quickshell,python,design-catalog,diagrams}/SKILL.md` | Nix HM (`xdg.configFile`) | `${inputs.agent-skills}/skills/<name>/SKILL.md` (repo `ngeran/agent-skills`) |
 | `~/.config/opencode/skills/rust-anything` | Nix HM (`xdg.configFile`) | `${inputs.rust-anything}/skills/rust-anything` (version-locked to installed binary) |
 | `~/.config/opencode/skills/fireworks-tech-graph` | Nix HM (`mkOutOfStoreSymlink`) | `~/github/ai-plugins/fireworks-tech-graph/skills/fireworks-tech-graph` |
 | `~/.config/opencode/plugins/tokeneconomizer.ts` | Nix HM (`mkOutOfStoreSymlink`) | `~/github/ai-plugins/TokenEconomizer/plugin/opencode/tokeneconomizer.ts` (must stay out-of-store; resolves sibling `scripts/` and `lib/` via `import.meta.url`) |
@@ -177,7 +177,7 @@
 
 ## 7. Skills & Rolling Plugins Layout
 
-- **Nix-managed repo skills (`configs/opencode/skills/`):** `nixos`, `astro`, `quickshell`, `python`, `design-catalog`, `diagrams`.
+- **Hand-maintained skills (`agent-skills` flake input = `ngeran/agent-skills`, clone `~/github/ngeran/agent-skills`):** `nixos`, `astro`, `quickshell`, `python`, `design-catalog`, `diagrams` (plus the six Claude Code workflow skills in `modules/apps/claude.nix`). The same repo backs up every other installed skill and `install.sh` links it on the non-Nix machines.
 - **Flake-pinned skill (`inputs.rust-anything`):** `rust-anything` — version-locked to the installed `rust-anything` binary.
 - **Rolling-main repos (`~/github/ai-plugins/`):**
   - `TokenEconomizer` → symlinked into `~/.config/opencode/plugins/tokeneconomizer.ts`.
@@ -199,7 +199,7 @@
 | **Tag-pinned flake CLI (`rust-anything`)** | Checked every 30 min by `artcraft-check.timer` → Quickshell **SOFTWARE** popup (1-click **UPDATE**) or `artcraft-upgrade`. Never duplicate `github:<owner>/<repo>/` in `flake.nix` comments (`artcraft-upgrade.sh` requires exactly 1 match). |
 | **Rolling-main AI plugins (`~/github/ai-plugins/*`)** | Run `ai-plugins-update` (fast-forward pulls clean repos, skips dirty trees, prints commit summary; no rebuild needed). |
 | **Nixpkgs tools (`d2`, `librsvg`, `cairosvg`, `pillow`, `nodejs`, `nixfmt`, `shfmt`)** | `omni-update` (or targeted `nix flake update nixpkgs` + gate + `omni-apply`). |
-| **Add a repo-owned skill** | Create `configs/opencode/skills/<name>/SKILL.md` (YAML frontmatter `name` + one-line `description`), add `xdg.configFile."opencode/skills/<name>/SKILL.md".source` in `modules/apps/opencode.nix`, stage, run gate, `omni-apply`. |
+| **Add a hand-maintained skill** | In `~/github/ngeran/agent-skills`: create `skills/<name>/SKILL.md` (YAML frontmatter `name` + one-line `description`), add its `provenance.json` entry, run `node tools/inventory.mjs`, commit, then `nix flake update agent-skills` in `~/.omni-nix` (push to keep the GitHub backup current), add `xdg.configFile."opencode/skills/<name>/SKILL.md".source = "${inputs.agent-skills}/skills/<name>/SKILL.md";` in `modules/apps/opencode.nix` only when Nix must serve it too (otherwise `install.sh` links it), run gate, `omni-apply`. |
 | **Add a flake-pinned skill** | Add `xdg.configFile."opencode/skills/<name>".source = "${inputs.<name>}/skills/<name>";` in `modules/apps/opencode.nix`. |
 | **Add a rolling git-cloned skill** | Clone into `~/github/ai-plugins/<repo>` and link via `config.lib.file.mkOutOfStoreSymlink` in `modules/apps/opencode.nix`. |
 | **Third-party skills (`~/.agents/skills/*`)** | `npx skills check` (what is behind), then `npx skills update <names…>`; add with `npx skills add <owner/repo> -g -a opencode -y --skill <names…>`; remove with `npx skills remove <names…>`. No rebuild and no restart — OpenCode reloads skills live, the bar's SKILLS tab at its next poll (30 s). Back up the whole `~/.agents/` directory (`CLEAN-INSTALL.md` §1, §6). |
